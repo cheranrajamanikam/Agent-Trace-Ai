@@ -129,3 +129,82 @@ def test_graceful_failure_handling_on_transport_error() -> None:
     assert trace.trace_id is None
     assert len(seen_errors) == 1
     assert isinstance(seen_errors[0], ConnectionError)
+
+
+def test_retry_backoff_and_async_bounded_batching() -> None:
+    attempts = {"n": 0}
+    batches: list[list[dict]] = []
+
+    def flaky_transport(url: str, _headers: dict, body: bytes, _timeout: float) -> dict:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise ConnectionError("transient blip")
+        parsed = json.loads(body.decode("utf-8"))
+        if url.endswith("/batch"):
+            batches.append(parsed)
+        return {"ingested": len(parsed) if isinstance(parsed, list) else 1}
+
+    client = AgentTrace(
+        api_key="at_live_batch",
+        async_mode=True,
+        batch_size=2,
+        max_queue_size=2,
+        max_retries=2,
+        retry_backoff_seconds=0.01,
+        transport=flaky_transport,
+    )
+    for i in range(2):
+        with client.trace(f"agent-{i}", agent_name="multi-agent", agent_version="2.0.0") as tr:
+            tr.set_output({"idx": i})
+    client.flush(timeout=2.0)
+    client.close()
+
+    assert client.stats["sent_count"] == 2
+    assert client.stats["retry_count"] >= 1
+    assert sum(len(b) for b in batches) == 2
+
+
+def test_bounded_queue_drops_when_full() -> None:
+    import threading
+
+    gate = threading.Event()
+
+    def slow_transport(_url: str, _headers: dict, _body: bytes, _timeout: float) -> dict:
+        gate.wait(timeout=1.5)
+        return {}
+
+    client = AgentTrace(
+        api_key="at_live_drop",
+        async_mode=True,
+        max_queue_size=1,
+        max_retries=0,
+        transport=slow_transport,
+    )
+    for i in range(6):
+        with client.trace(f"flood-{i}"):
+            pass
+    gate.set()
+    client.close()
+    assert client.stats["dropped_count"] >= 1
+
+
+def test_langchain_callback_adapter() -> None:
+    from agenttrace.adapters.langchain import AgentTraceLangChainCallback
+
+    captured: list[dict] = []
+
+    def fake_transport(_url: str, _headers: dict, body: bytes, _timeout: float) -> dict:
+        captured.append(json.loads(body.decode("utf-8")))
+        return {"trace_id": "lc-1"}
+
+    client = AgentTrace(api_key="at_live_lc", transport=fake_transport)
+    cb = AgentTraceLangChainCallback(client)
+    cb.on_chain_start({"name": "support-chain"}, {"q": "hello"}, run_id="r1")
+    cb.on_tool_start({"name": "search_tool"}, "hello", run_id="t1", parent_run_id="r1")
+    cb.on_tool_end({"hits": 2}, run_id="t1")
+    cb.on_chain_end({"answer": "world"}, run_id="r1")
+
+    assert len(captured) == 1
+    assert captured[0]["name"] == "support-chain"
+    assert captured[0]["spans"][0]["tool_name"] == "search_tool"
+

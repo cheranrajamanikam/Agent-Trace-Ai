@@ -34,7 +34,7 @@ class GeminiProvider(AIProvider):
     def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
         settings = get_settings()
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
-        self.model = (model if model is not None else settings.gemini_model).strip() or "gemini-2.5-flash"
+        self.model = (model if model is not None else settings.gemini_model).strip() or "gemini-3.1-flash-lite"
 
     def is_configured(self) -> bool:
         return bool(self.api_key)

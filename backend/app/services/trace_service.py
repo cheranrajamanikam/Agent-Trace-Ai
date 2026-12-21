@@ -7,9 +7,10 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.events import event_broker
+from app.core.events import emit_domain_event
 from app.core.redaction import redact_data
-from app.models.entities import Project, Span, Trace
+from app.models.entities import Agent, AgentVersion, AlertEvent, AlertRule, Project, Span, Trace
+from app.plugins.manager import apply_ingest_plugins
 from app.schemas.schemas import (
     DailyTrendPoint,
     DashboardMetricsResponse,
@@ -20,6 +21,8 @@ from app.schemas.schemas import (
     TraceIngestRequest,
     TraceSummaryResponse,
 )
+from app.services.prediction_service import MODEL_COST_PER_1K_TOKENS
+from app.services.translation_service import detect_language
 
 
 def slugify(value: str) -> str:
@@ -50,19 +53,145 @@ def _normalize_dt(value: datetime | None) -> datetime | None:
     return value.astimezone(UTC)
 
 
+def _estimate_cost(model_name: str | None, total_tokens: int | None) -> float | None:
+    if not total_tokens or total_tokens <= 0:
+        return None
+    rate = MODEL_COST_PER_1K_TOKENS.get((model_name or "").strip(), 0.00025)
+    return round((total_tokens / 1000.0) * rate, 6)
+
+
+def _upsert_agent(
+    db: Session,
+    project: Project,
+    agent_name: str | None,
+    agent_version: str | None,
+    model_name: str | None,
+) -> None:
+    if not agent_name or not agent_name.strip():
+        return
+    clean_name = agent_name.strip()[:160]
+    agent = db.execute(
+        select(Agent).where(Agent.project_id == project.id, Agent.name == clean_name)
+    ).scalar_one_or_none()
+    if not agent:
+        agent = Agent(
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            name=clean_name,
+        )
+        db.add(agent)
+        db.flush()
+    else:
+        agent.last_seen_at = datetime.now(UTC)
+
+    if agent_version and agent_version.strip():
+        ver_str = agent_version.strip()[:64]
+        existing_ver = db.execute(
+            select(AgentVersion).where(
+                AgentVersion.agent_id == agent.id, AgentVersion.version == ver_str
+            )
+        ).scalar_one_or_none()
+        if not existing_ver:
+            db.add(AgentVersion(agent_id=agent.id, version=ver_str, model_name=model_name))
+
+
+def _evaluate_alert_rules(db: Session, trace: Trace) -> None:
+    rules = (
+        db.execute(
+            select(AlertRule).where(
+                AlertRule.workspace_id == trace.workspace_id,
+                AlertRule.enabled.is_(True),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for rule in rules:
+        if rule.project_id and rule.project_id != trace.project_id:
+            continue
+        observed: float | None = None
+        if rule.metric == "latency_ms" and trace.duration_ms is not None:
+            observed = float(trace.duration_ms)
+        elif rule.metric == "error_flag":
+            observed = 1.0 if trace.status in {"error", "timeout"} else 0.0
+        elif rule.metric == "cost_usd" and trace.estimated_cost_usd is not None:
+            observed = float(trace.estimated_cost_usd)
+        elif rule.metric == "tokens" and trace.total_tokens is not None:
+            observed = float(trace.total_tokens)
+
+        if observed is None:
+            continue
+
+        triggered = (
+            (rule.operator == "gt" and observed > rule.threshold)
+            or (rule.operator == "gte" and observed >= rule.threshold)
+            or (rule.operator == "lt" and observed < rule.threshold)
+        )
+        if not triggered:
+            continue
+
+        fingerprint = f"{rule.id}:{trace.project_id}:{rule.metric}:{datetime.now(UTC).strftime('%Y-%m-%d-%H')}"
+        existing = db.execute(
+            select(AlertEvent).where(
+                AlertEvent.workspace_id == trace.workspace_id,
+                AlertEvent.fingerprint == fingerprint,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            continue
+
+        alert = AlertEvent(
+            workspace_id=trace.workspace_id,
+            rule_id=rule.id,
+            fingerprint=fingerprint,
+            severity=rule.severity,
+            message=f"Alert '{rule.name}': {rule.metric} observed={round(observed, 4)} ({rule.operator} {rule.threshold}) on trace '{trace.name}'.",
+            observed_value=round(observed, 4),
+            status="open",
+            delivery_status="recorded",
+        )
+        db.add(alert)
+        db.flush()
+        emit_domain_event(
+            db,
+            trace.workspace_id,
+            "alert.triggered",
+            {
+                "alert_id": alert.id,
+                "rule_name": rule.name,
+                "severity": rule.severity,
+                "message": alert.message,
+                "trace_id": trace.id,
+            },
+            project_id=trace.project_id,
+            commit=False,
+        )
+
+
 def ingest_trace(
     db: Session,
     project: Project,
     payload: TraceIngestRequest,
-) -> Trace:
-    """Validate, redact, persist a trace + spans, and publish a live workspace event."""
+) -> tuple[Trace, bool]:
+    """Validate, redact, run plugins, deduplicate, persist trace + spans, and emit outbox event."""
+    if payload.idempotency_key:
+        existing = db.execute(
+            select(Trace)
+            .options(selectinload(Trace.spans))
+            .where(
+                Trace.project_id == project.id,
+                Trace.idempotency_key == payload.idempotency_key.strip(),
+            )
+        ).scalar_one_or_none()
+        if existing:
+            return existing, True
+
     extra_keys = project.redaction_keys if isinstance(project.redaction_keys, list) else []
 
     start_time = _normalize_dt(payload.start_time) or datetime.now(UTC)
     end_time = _normalize_dt(payload.end_time)
     duration_ms = _compute_duration_ms(start_time, end_time, payload.duration_ms)
 
-    # Infer model_name and total_tokens from spans when omitted at trace root
     primary_model = payload.model_name
     total_tokens = payload.total_tokens
     token_sum = 0
@@ -76,33 +205,53 @@ def ingest_trace(
     if total_tokens is None and saw_tokens:
         total_tokens = token_sum
 
+    redacted_dict = {
+        "input_data": redact_data(payload.input_data, extra_keys=extra_keys),
+        "output_data": redact_data(payload.output_data, extra_keys=extra_keys),
+        "error_message": redact_data(payload.error_message, extra_keys=extra_keys)
+        if payload.error_message
+        else None,
+        "error_traceback": redact_data(payload.error_traceback, extra_keys=extra_keys)
+        if payload.error_traceback
+        else None,
+        "metadata_json": redact_data(payload.metadata_json or {}, extra_keys=extra_keys),
+        "tags": list(dict.fromkeys(str(t).strip() for t in payload.tags if str(t).strip())),
+        "duration_ms": duration_ms,
+    }
+    redacted_dict = apply_ingest_plugins(db, project.workspace_id, redacted_dict)
+    detected_lang = detect_language([redacted_dict["input_data"], redacted_dict["output_data"]])
+    est_cost = _estimate_cost(primary_model, total_tokens)
+
     trace = Trace(
         workspace_id=project.workspace_id,
         project_id=project.id,
         external_trace_id=payload.external_trace_id,
+        idempotency_key=payload.idempotency_key.strip() if payload.idempotency_key else None,
+        agent_name=(payload.agent_name or payload.name).strip()[:160],
+        agent_version=payload.agent_version.strip()[:64] if payload.agent_version else None,
+        session_id=payload.session_id.strip()[:128] if payload.session_id else None,
         name=payload.name,
         status=payload.status.lower(),
         start_time=start_time,
         end_time=end_time,
         duration_ms=duration_ms,
-        input_data=redact_data(payload.input_data, extra_keys=extra_keys),
-        output_data=redact_data(payload.output_data, extra_keys=extra_keys),
+        input_data=redacted_dict["input_data"],
+        output_data=redacted_dict["output_data"],
         error_type=payload.error_type,
-        error_message=redact_data(payload.error_message, extra_keys=extra_keys)
-        if payload.error_message
-        else None,
-        error_traceback=redact_data(payload.error_traceback, extra_keys=extra_keys)
-        if payload.error_traceback
-        else None,
+        error_message=redacted_dict["error_message"],
+        error_traceback=redacted_dict["error_traceback"],
         model_name=primary_model,
         total_tokens=total_tokens,
-        metadata_json=redact_data(payload.metadata_json or {}, extra_keys=extra_keys),
-        tags=list(dict.fromkeys(str(t).strip() for t in payload.tags if str(t).strip())),
+        estimated_cost_usd=est_cost,
+        detected_language=detected_lang,
+        metadata_json=redacted_dict["metadata_json"],
+        tags=redacted_dict["tags"],
     )
     db.add(trace)
     db.flush()
 
-    # Map SDK/client span IDs to persisted UUIDs so parent_span_id stays consistent
+    _upsert_agent(db, project, trace.agent_name, trace.agent_version, primary_model)
+
     id_map: dict[str, str] = {}
     prepared_spans: list[tuple[SpanIngestInput, Span]] = []
 
@@ -142,16 +291,15 @@ def ingest_trace(
     for s_input, span_obj in prepared_spans:
         if s_input.id:
             id_map[s_input.id] = span_obj.id
-
     for s_input, span_obj in prepared_spans:
         if s_input.parent_span_id:
             span_obj.parent_span_id = id_map.get(s_input.parent_span_id, s_input.parent_span_id)
 
-    db.commit()
-    db.refresh(trace)
+    _evaluate_alert_rules(db, trace)
 
     event_type = "trace.failed" if trace.status in {"error", "timeout"} else "trace.ingested"
-    event_broker.publish(
+    emit_domain_event(
+        db,
         project.workspace_id,
         event_type,
         {
@@ -159,15 +307,22 @@ def ingest_trace(
             "project_id": project.id,
             "project_name": project.name,
             "name": trace.name,
+            "agent_name": trace.agent_name,
             "status": trace.status,
             "duration_ms": trace.duration_ms,
             "model_name": trace.model_name,
             "span_count": len(prepared_spans),
             "error_type": trace.error_type,
+            "detected_language": trace.detected_language,
             "start_time": trace.start_time.isoformat(),
         },
+        project_id=project.id,
+        commit=False,
     )
-    return trace
+
+    db.commit()
+    db.refresh(trace)
+    return trace, False
 
 
 def _otlp_attr_value(val: dict[str, Any]) -> Any:
@@ -201,7 +356,6 @@ def ingest_otlp_payload(
     project: Project,
     otlp_body: dict[str, Any],
 ) -> list[Trace]:
-    """Convert standard OpenTelemetry OTLP/JSON `resourceSpans` into AgentTrace traces."""
     grouped: dict[str, list[SpanIngestInput]] = {}
     root_names: dict[str, str] = {}
     root_start: dict[str, datetime] = {}
@@ -266,6 +420,7 @@ def ingest_otlp_payload(
     for ext_id, spans in grouped.items():
         req = TraceIngestRequest(
             external_trace_id=ext_id,
+            idempotency_key=f"otlp:{ext_id}",
             name=root_names.get(ext_id, spans[0].name),
             status=root_status.get(ext_id, "success"),
             start_time=root_start[ext_id],
@@ -274,7 +429,8 @@ def ingest_otlp_payload(
             tags=["otlp"],
             spans=spans,
         )
-        traces.append(ingest_trace(db, project, req))
+        t, _ = ingest_trace(db, project, req)
+        traces.append(t)
     return traces
 
 
@@ -288,6 +444,9 @@ def serialize_trace_summary(trace: Trace, project_name: str | None = None) -> Tr
         project_id=trace.project_id,
         project_name=project_name or (trace.project.name if trace.project else None),
         external_trace_id=trace.external_trace_id,
+        agent_name=trace.agent_name,
+        agent_version=trace.agent_version,
+        session_id=trace.session_id,
         name=trace.name,
         status=trace.status,
         start_time=trace.start_time,
@@ -297,6 +456,8 @@ def serialize_trace_summary(trace: Trace, project_name: str | None = None) -> Tr
         error_message=trace.error_message,
         model_name=trace.model_name,
         total_tokens=trace.total_tokens,
+        estimated_cost_usd=trace.estimated_cost_usd,
+        detected_language=trace.detected_language,
         tags=trace.tags or [],
         span_count=len(spans),
         error_span_count=error_spans,
@@ -355,6 +516,7 @@ def query_traces(
             or_(
                 Trace.name.ilike(pattern),
                 Trace.id.ilike(pattern),
+                Trace.agent_name.ilike(pattern),
                 Trace.external_trace_id.ilike(pattern),
                 Trace.error_message.ilike(pattern),
                 Trace.error_type.ilike(pattern),
@@ -411,12 +573,17 @@ def compute_dashboard_metrics(
     failed_total = error_count + timeout_count
 
     success_rate = round((success_count / total_traces) * 100.0, 1) if total_traces > 0 else 0.0
+    failure_rate = round((failed_total / total_traces) * 100.0, 1) if total_traces > 0 else 0.0
     durations = [float(t.duration_ms) for t in traces if t.duration_ms is not None]
     avg_duration = round(sum(durations) / len(durations), 2) if durations else 0.0
     p95_duration = _percentile(durations, 0.95)
+    p99_duration = _percentile(durations, 0.99)
     total_spans = sum(len(t.spans) for t in traces)
+    total_tokens = sum(int(t.total_tokens or 0) for t in traces)
+    estimated_cost_usd = round(sum(float(t.estimated_cost_usd or 0.0) for t in traces), 6)
 
-    # Error distribution from actual stored traces & spans
+    tool_spans_total = 0
+    tool_spans_failed = 0
     error_buckets: dict[tuple[str, str], int] = {}
     models_set: set[str] = set()
     tools_set: set[str] = set()
@@ -432,17 +599,23 @@ def compute_dashboard_metrics(
                 models_set.add(s.model_name)
             if s.tool_name:
                 tools_set.add(s.tool_name)
-            if s.status in {"error", "timeout"} and s.span_type == "tool":
-                label = f"Tool: {s.tool_name or s.name}"
-                key = (label, "tool_failure")
-                error_buckets[key] = error_buckets.get(key, 0) + 1
+            if s.span_type == "tool":
+                tool_spans_total += 1
+                if s.status in {"error", "timeout"}:
+                    tool_spans_failed += 1
+                    label = f"Tool: {s.tool_name or s.name}"
+                    key = (label, "tool_failure")
+                    error_buckets[key] = error_buckets.get(key, 0) + 1
+
+    tool_failure_rate = (
+        round((tool_spans_failed / tool_spans_total) * 100.0, 1) if tool_spans_total > 0 else 0.0
+    )
 
     error_distribution = [
         ErrorDistributionItem(label=label, count=count, category=cat)
         for (label, cat), count in sorted(error_buckets.items(), key=lambda x: x[1], reverse=True)[:8]
     ]
 
-    # Daily trend over last 14 days (strictly real counts — 0 where no traces exist)
     today = datetime.now(UTC).date()
     day_map: dict[str, list[Trace]] = {
         (today - timedelta(days=offset)).isoformat(): [] for offset in range(13, -1, -1)
@@ -499,9 +672,6 @@ def compute_dashboard_metrics(
         for p in projects
     ]
 
-    recent_traces = [serialize_trace_summary(t) for t in traces[:8]]
-    _ = failed_total
-
     return DashboardMetricsResponse(
         total_traces=total_traces,
         success_count=success_count,
@@ -509,12 +679,17 @@ def compute_dashboard_metrics(
         timeout_count=timeout_count,
         running_count=running_count,
         success_rate=success_rate,
+        failure_rate=failure_rate,
+        tool_failure_rate=tool_failure_rate,
         avg_duration_ms=avg_duration,
         p95_duration_ms=p95_duration,
+        p99_duration_ms=p99_duration,
+        total_tokens=total_tokens,
+        estimated_cost_usd=estimated_cost_usd,
         total_spans=total_spans,
         error_distribution=error_distribution,
         daily_trend=daily_trend,
-        recent_traces=recent_traces,
+        recent_traces=[serialize_trace_summary(t) for t in traces[:8]],
         projects_summary=projects_summary,
         available_models=sorted(models_set),
         available_tools=sorted(tools_set),

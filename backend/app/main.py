@@ -9,9 +9,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import analysis, auth, evaluations, health, live, projects, regressions, traces
+from app.api.routes import (
+    analysis,
+    auth,
+    evaluations,
+    governance,
+    health,
+    intelligence,
+    live,
+    platform,
+    projects,
+    regressions,
+    traces,
+)
 from app.core.config import get_settings
 from app.core.events import event_broker
+from app.core.rate_limit import rate_limiter
 
 settings = get_settings()
 
@@ -43,6 +56,23 @@ app.add_middleware(
 
 @app.middleware("http")
 async def limit_request_body_size(request: Request, call_next):
+    if settings.rate_limit_enabled:
+        client_host = request.client.host if request.client else "unknown"
+        path = request.url.path
+        if path.startswith("/api/v1/auth/"):
+            if not rate_limiter.check("auth", client_host, settings.rate_limit_auth_per_minute):
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={"detail": "Rate limit exceeded for authentication requests."},
+                )
+        elif path.startswith("/api/v1/traces/ingest") and not rate_limiter.check(
+            "ingest", client_host, settings.rate_limit_ingest_per_minute
+        ):
+            return JSONResponse(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                content={"detail": "Rate limit exceeded for trace ingestion requests."},
+            )
+
     content_length = request.headers.get("content-length")
     if content_length:
         try:
@@ -97,3 +127,6 @@ app.include_router(analysis.router)
 app.include_router(regressions.router)
 app.include_router(evaluations.router)
 app.include_router(live.router)
+app.include_router(intelligence.router)
+app.include_router(governance.router)
+app.include_router(platform.router)

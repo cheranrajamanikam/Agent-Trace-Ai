@@ -5,12 +5,19 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import AuthContext, get_auth_context, resolve_ingestion_project
+from app.api.deps import (
+    AuthContext,
+    get_auth_context,
+    require_permission,
+    resolve_ingestion_project,
+)
+from app.core.events import emit_domain_event
 from app.database.session import get_db
-from app.models.entities import Trace
+from app.models.entities import Annotation, Trace, TraceTranslation
 from app.schemas.schemas import (
     DashboardMetricsResponse,
     TraceDetailResponse,
@@ -18,6 +25,7 @@ from app.schemas.schemas import (
     TraceIngestResponse,
     TraceListResponse,
 )
+from app.services.audit_service import record_audit
 from app.services.trace_service import (
     compute_dashboard_metrics,
     ingest_otlp_payload,
@@ -25,8 +33,24 @@ from app.services.trace_service import (
     query_traces,
     serialize_trace_detail,
 )
+from app.services.translation_service import translate_trace_payload
 
 router = APIRouter(prefix="/api/v1", tags=["traces"])
+
+
+class AnnotationCreateRequest(BaseModel):
+    comment: str = Field(min_length=1, max_length=2000)
+    span_id: str | None = None
+    investigation_status: str = Field(default="open", max_length=32)
+
+
+class AnnotationUpdateRequest(BaseModel):
+    comment: str | None = Field(default=None, min_length=1, max_length=2000)
+    investigation_status: str | None = Field(default=None, max_length=32)
+
+
+class TranslateRequest(BaseModel):
+    target_language: str = Field(min_length=2, max_length=12)
 
 
 @router.post(
@@ -48,20 +72,45 @@ def ingest_trace_endpoint(
         x_workspace_id=x_workspace_id,
         db=db,
     )
-    trace = ingest_trace(db, project, payload)
+    trace, deduped = ingest_trace(db, project, payload)
     return TraceIngestResponse(
         trace_id=trace.id,
         external_trace_id=trace.external_trace_id,
         status=trace.status,
         span_count=len(payload.spans),
         redacted=True,
+        deduplicated=deduped,
     )
 
 
-@router.post(
-    "/traces/ingest/otlp",
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("/traces/ingest/batch", status_code=status.HTTP_201_CREATED)
+def ingest_traces_batch(
+    payload: list[TraceIngestRequest] = Body(..., max_length=100),
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    x_workspace_id: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not payload:
+        return {"ingested": 0, "deduplicated": 0, "trace_ids": []}
+    project = resolve_ingestion_project(
+        project_id=payload[0].project_id,
+        x_api_key=x_api_key,
+        authorization=authorization,
+        x_workspace_id=x_workspace_id,
+        db=db,
+    )
+    ids: list[str] = []
+    dedup_count = 0
+    for item in payload:
+        trace, deduped = ingest_trace(db, project, item)
+        ids.append(trace.id)
+        if deduped:
+            dedup_count += 1
+    return {"ingested": len(ids) - dedup_count, "deduplicated": dedup_count, "trace_ids": ids}
+
+
+@router.post("/traces/ingest/otlp", status_code=status.HTTP_201_CREATED)
 def ingest_otlp_endpoint(
     payload: dict[str, Any] = Body(...),
     project_id: str | None = Query(default=None),
@@ -70,7 +119,6 @@ def ingest_otlp_endpoint(
     x_workspace_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Ingest standard OpenTelemetry OTLP/JSON `resourceSpans` payloads."""
     project = resolve_ingestion_project(
         project_id=project_id,
         x_api_key=x_api_key,
@@ -84,10 +132,7 @@ def ingest_otlp_endpoint(
             detail="Invalid OTLP/JSON payload: expected a 'resourceSpans' array.",
         )
     traces = ingest_otlp_payload(db, project, payload)
-    return {
-        "ingested_traces": len(traces),
-        "trace_ids": [t.id for t in traces],
-    }
+    return {"ingested_traces": len(traces), "trace_ids": [t.id for t in traces]}
 
 
 @router.get("/dashboard/metrics", response_model=DashboardMetricsResponse)
@@ -97,6 +142,28 @@ def get_dashboard_metrics(
     db: Session = Depends(get_db),
 ) -> DashboardMetricsResponse:
     return compute_dashboard_metrics(db, auth.workspace.id, project_id=project_id)
+
+
+@router.get("/traces/export")
+def export_traces(
+    project_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    auth: AuthContext = Depends(require_permission("traces:export")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    items, total = query_traces(
+        db, auth.workspace.id, project_id=project_id, page=1, page_size=min(limit, 100)
+    )
+    record_audit(
+        db,
+        workspace_id=auth.workspace.id,
+        actor_user_id=auth.user.id,
+        actor_email=auth.user.email,
+        action="traces.exported",
+        resource_type="trace",
+        details={"project_id": project_id, "exported_count": len(items)},
+    )
+    return {"total": total, "exported": len(items), "items": [i.model_dump(mode="json") for i in items]}
 
 
 @router.get("/traces", response_model=TraceListResponse)
@@ -112,7 +179,7 @@ def list_traces(
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require_permission("traces:read")),
     db: Session = Depends(get_db),
 ) -> TraceListResponse:
     items, total = query_traces(
@@ -143,7 +210,7 @@ def list_traces(
 @router.get("/traces/{trace_id}", response_model=TraceDetailResponse)
 def get_trace_detail(
     trace_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require_permission("traces:read")),
     db: Session = Depends(get_db),
 ) -> TraceDetailResponse:
     trace = db.execute(
@@ -159,7 +226,7 @@ def get_trace_detail(
 @router.delete("/traces/{trace_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_trace(
     trace_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require_permission("traces:delete")),
     db: Session = Depends(get_db),
 ) -> Response:
     trace = db.execute(
@@ -167,6 +234,212 @@ def delete_trace(
     ).scalar_one_or_none()
     if not trace:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trace not found.")
+    name = trace.name
     db.delete(trace)
     db.commit()
+    record_audit(
+        db,
+        workspace_id=auth.workspace.id,
+        actor_user_id=auth.user.id,
+        actor_email=auth.user.email,
+        action="trace.deleted",
+        resource_type="trace",
+        resource_id=trace_id,
+        details={"name": name},
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Collaborative Annotations ---
+@router.get("/traces/{trace_id}/annotations")
+def list_annotations(
+    trace_id: str,
+    auth: AuthContext = Depends(require_permission("traces:read")),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    rows = (
+        db.execute(
+            select(Annotation)
+            .where(Annotation.trace_id == trace_id, Annotation.workspace_id == auth.workspace.id)
+            .order_by(Annotation.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "trace_id": r.trace_id,
+            "span_id": r.span_id,
+            "author_name": r.author_name,
+            "comment": r.comment,
+            "investigation_status": r.investigation_status,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/traces/{trace_id}/annotations", status_code=status.HTTP_201_CREATED)
+def create_annotation(
+    trace_id: str,
+    payload: AnnotationCreateRequest,
+    auth: AuthContext = Depends(require_permission("traces:read")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    trace = db.execute(
+        select(Trace).where(Trace.id == trace_id, Trace.workspace_id == auth.workspace.id)
+    ).scalar_one_or_none()
+    if not trace:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trace not found.")
+    ann = Annotation(
+        workspace_id=auth.workspace.id,
+        trace_id=trace.id,
+        span_id=payload.span_id,
+        author_user_id=auth.user.id,
+        author_name=auth.user.name,
+        comment=payload.comment.strip(),
+        investigation_status=payload.investigation_status,
+    )
+    db.add(ann)
+    db.commit()
+    db.refresh(ann)
+    emit_domain_event(
+        db,
+        auth.workspace.id,
+        "annotation.created",
+        {"trace_id": trace.id, "annotation_id": ann.id, "author": auth.user.name},
+        project_id=trace.project_id,
+    )
+    return {
+        "id": ann.id,
+        "trace_id": ann.trace_id,
+        "span_id": ann.span_id,
+        "author_name": ann.author_name,
+        "comment": ann.comment,
+        "investigation_status": ann.investigation_status,
+        "created_at": ann.created_at.isoformat(),
+    }
+
+
+@router.patch("/traces/{trace_id}/annotations/{annotation_id}")
+def update_annotation(
+    trace_id: str,
+    annotation_id: str,
+    payload: AnnotationUpdateRequest,
+    auth: AuthContext = Depends(require_permission("traces:read")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ann = db.execute(
+        select(Annotation).where(
+            Annotation.id == annotation_id,
+            Annotation.trace_id == trace_id,
+            Annotation.workspace_id == auth.workspace.id,
+        )
+    ).scalar_one_or_none()
+    if not ann:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Annotation not found.")
+    if payload.comment is not None:
+        ann.comment = payload.comment.strip()
+    if payload.investigation_status is not None:
+        ann.investigation_status = payload.investigation_status
+    db.commit()
+    db.refresh(ann)
+    return {
+        "id": ann.id,
+        "trace_id": ann.trace_id,
+        "comment": ann.comment,
+        "investigation_status": ann.investigation_status,
+        "created_at": ann.created_at.isoformat(),
+    }
+
+
+# --- Multilingual Trace Translations ---
+@router.get("/traces/{trace_id}/translations")
+def list_translations(
+    trace_id: str,
+    auth: AuthContext = Depends(require_permission("traces:read")),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    rows = (
+        db.execute(
+            select(TraceTranslation).where(
+                TraceTranslation.trace_id == trace_id,
+                TraceTranslation.workspace_id == auth.workspace.id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "trace_id": r.trace_id,
+            "source_language": r.source_language,
+            "target_language": r.target_language,
+            "translated_summary": r.translated_summary,
+            "translated_input": r.translated_input,
+            "translated_output": r.translated_output,
+            "translated_error": r.translated_error,
+            "provider": r.provider,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/traces/{trace_id}/translate", status_code=status.HTTP_201_CREATED)
+async def translate_trace_endpoint(
+    trace_id: str,
+    payload: TranslateRequest,
+    auth: AuthContext = Depends(require_permission("traces:read")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    trace = db.execute(
+        select(Trace).where(Trace.id == trace_id, Trace.workspace_id == auth.workspace.id)
+    ).scalar_one_or_none()
+    if not trace:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trace not found.")
+
+    lang = payload.target_language.strip().lower()
+    existing = db.execute(
+        select(TraceTranslation).where(
+            TraceTranslation.trace_id == trace.id,
+            TraceTranslation.target_language == lang,
+        )
+    ).scalar_one_or_none()
+    if existing:
+        return {
+            "id": existing.id,
+            "trace_id": existing.trace_id,
+            "source_language": existing.source_language,
+            "target_language": existing.target_language,
+            "translated_summary": existing.translated_summary,
+            "translated_input": existing.translated_input,
+            "translated_output": existing.translated_output,
+            "translated_error": existing.translated_error,
+            "provider": existing.provider,
+            "created_at": existing.created_at.isoformat(),
+        }
+
+    result = await translate_trace_payload(trace, lang)
+    row = TraceTranslation(
+        workspace_id=auth.workspace.id,
+        trace_id=trace.id,
+        **result,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": row.id,
+        "trace_id": row.trace_id,
+        "source_language": row.source_language,
+        "target_language": row.target_language,
+        "translated_summary": row.translated_summary,
+        "translated_input": row.translated_input,
+        "translated_output": row.translated_output,
+        "translated_error": row.translated_error,
+        "provider": row.provider,
+        "created_at": row.created_at.isoformat(),
+    }

@@ -31,7 +31,11 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
+
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = 40
+    rate_limit_ingest_per_minute: int = 240
 
     allow_local_replay_webhooks: bool = False
     max_request_body_bytes: int = 5 * 1024 * 1024  # 5 MB

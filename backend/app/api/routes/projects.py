@@ -188,6 +188,7 @@ def create_api_key(
         name=payload.name.strip(),
         key_prefix=key_prefix,
         key_hash=key_hash,
+        scopes=list(dict.fromkeys(payload.scopes or ["traces:ingest", "traces:read"])),
         is_active=True,
     )
     db.add(api_key)

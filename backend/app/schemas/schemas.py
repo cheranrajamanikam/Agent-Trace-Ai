@@ -101,6 +101,7 @@ class ProjectResponse(BaseModel):
 
 class APIKeyCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    scopes: list[str] = Field(default_factory=lambda: ["traces:ingest", "traces:read"])
 
 
 class APIKeyResponse(BaseModel):
@@ -111,6 +112,7 @@ class APIKeyResponse(BaseModel):
     workspace_id: str
     name: str
     key_prefix: str
+    scopes: list[str] = Field(default_factory=list)
     is_active: bool
     last_used_at: datetime | None
     created_at: datetime
@@ -147,6 +149,10 @@ class SpanIngestInput(BaseModel):
 class TraceIngestRequest(BaseModel):
     project_id: str | None = None
     external_trace_id: str | None = Field(default=None, max_length=128)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+    agent_name: str | None = Field(default=None, max_length=160)
+    agent_version: str | None = Field(default=None, max_length=64)
+    session_id: str | None = Field(default=None, max_length=128)
     name: str = Field(min_length=1, max_length=200)
     status: str = Field(default="success", max_length=32)
     start_time: datetime
@@ -196,6 +202,9 @@ class TraceSummaryResponse(BaseModel):
     project_id: str
     project_name: str | None = None
     external_trace_id: str | None
+    agent_name: str | None = None
+    agent_version: str | None = None
+    session_id: str | None = None
     name: str
     status: str
     start_time: datetime
@@ -205,6 +214,8 @@ class TraceSummaryResponse(BaseModel):
     error_message: str | None
     model_name: str | None
     total_tokens: int | None
+    estimated_cost_usd: float | None = None
+    detected_language: str | None = None
     tags: list[str]
     span_count: int = 0
     error_span_count: int = 0
@@ -234,6 +245,7 @@ class TraceIngestResponse(BaseModel):
     status: str
     span_count: int
     redacted: bool = True
+    deduplicated: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -269,8 +281,13 @@ class DashboardMetricsResponse(BaseModel):
     timeout_count: int
     running_count: int
     success_rate: float
+    failure_rate: float = 0.0
+    tool_failure_rate: float = 0.0
     avg_duration_ms: float
     p95_duration_ms: float
+    p99_duration_ms: float = 0.0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
     total_spans: int
     error_distribution: list[ErrorDistributionItem]
     daily_trend: list[DailyTrendPoint]

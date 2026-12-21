@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from fastapi import Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.rbac import resolve_role_permissions
 from app.core.security import API_KEY_PREFIX, decode_access_token, hash_api_key
 from app.database.session import get_db
 from app.models.entities import APIKey, Project, User, Workspace, WorkspaceMember
@@ -17,6 +19,7 @@ class AuthContext:
     user: User
     workspace: Workspace
     role: str
+    permissions: set[str] = field(default_factory=set)
 
 
 def _extract_bearer(authorization: str | None) -> str | None:
@@ -34,9 +37,7 @@ def _resolve_user_workspace(
     preferred_workspace_id: str | None = None,
 ) -> tuple[Workspace, str]:
     memberships = (
-        db.execute(
-            select(WorkspaceMember).where(WorkspaceMember.user_id == user.id)
-        )
+        db.execute(select(WorkspaceMember).where(WorkspaceMember.user_id == user.id))
         .scalars()
         .all()
     )
@@ -89,7 +90,20 @@ def get_auth_context(
         )
     preferred_wid = x_workspace_id or payload.get("wid")
     workspace, role = _resolve_user_workspace(db, user, preferred_wid)
-    return AuthContext(user=user, workspace=workspace, role=role)
+    perms = resolve_role_permissions(db, workspace.id, role)
+    return AuthContext(user=user, workspace=workspace, role=role, permissions=perms)
+
+
+def require_permission(permission: str) -> Callable[..., AuthContext]:
+    def _checker(auth: AuthContext = Depends(get_auth_context)) -> AuthContext:
+        if permission not in auth.permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission '{permission}' required for role '{auth.role}'.",
+            )
+        return auth
+
+    return _checker
 
 
 def get_sse_auth_context(
@@ -114,7 +128,8 @@ def get_sse_auth_context(
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user.")
     workspace, role = _resolve_user_workspace(db, user, workspace_id or payload.get("wid"))
-    return AuthContext(user=user, workspace=workspace, role=role)
+    perms = resolve_role_permissions(db, workspace.id, role)
+    return AuthContext(user=user, workspace=workspace, role=role, permissions=perms)
 
 
 def resolve_ingestion_project(
@@ -123,8 +138,9 @@ def resolve_ingestion_project(
     authorization: str | None = Header(default=None),
     x_workspace_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
+    required_scope: str = "traces:ingest",
 ) -> Project:
-    """Authenticate trace ingestion via project API key OR authenticated JWT."""
+    """Authenticate trace ingestion via scoped project API key OR authorized JWT."""
     bearer = _extract_bearer(authorization)
     candidate_key = x_api_key or (bearer if bearer and bearer.startswith(API_KEY_PREFIX) else None)
 
@@ -137,6 +153,12 @@ def resolve_ingestion_project(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or revoked API key.",
+            )
+        scopes = set(api_key.scopes or ["traces:ingest", "traces:read"])
+        if required_scope not in scopes and "*" not in scopes:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"API key lacks required scope '{required_scope}'.",
             )
         project = db.get(Project, api_key.project_id)
         if not project:
@@ -155,7 +177,13 @@ def resolve_ingestion_project(
         user = db.get(User, str(payload["sub"]))
         if not user or not user.is_active:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user.")
-        workspace, _ = _resolve_user_workspace(db, user, x_workspace_id or payload.get("wid"))
+        workspace, role = _resolve_user_workspace(db, user, x_workspace_id or payload.get("wid"))
+        perms = resolve_role_permissions(db, workspace.id, role)
+        if "traces:ingest" not in perms and "traces:write" not in perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{role}' is not permitted to ingest traces.",
+            )
         if project_id:
             project = db.execute(
                 select(Project).where(
@@ -168,11 +196,15 @@ def resolve_ingestion_project(
                     detail="Project not found in active workspace.",
                 )
             return project
-        default_proj = db.execute(
-            select(Project)
-            .where(Project.workspace_id == workspace.id)
-            .order_by(Project.created_at.asc())
-        ).scalars().first()
+        default_proj = (
+            db.execute(
+                select(Project)
+                .where(Project.workspace_id == workspace.id)
+                .order_by(Project.created_at.asc())
+            )
+            .scalars()
+            .first()
+        )
         if not default_proj:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
