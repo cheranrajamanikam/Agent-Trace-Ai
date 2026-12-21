@@ -213,7 +213,7 @@ export const ReplayStudioPage: React.FC = () => {
 
         {/* Mode-specific controls */}
         {mode === 'recorded_reconstruction' && (
-          <div className="rounded-md border border-sky-500/30 bg-sky-500/5 px-3.5 py-2.5 text-xs text-sky-300">
+          <div className="rounded-xl border border-emerald-600/20 bg-emerald-500/[0.06] px-4 py-3 text-xs text-accent-ink">
             Reconstructs the exact stored execution timeline from the database.{' '}
             <strong>No tools, external APIs, or LLM calls will be executed.</strong>
           </div>
@@ -266,7 +266,7 @@ export const ReplayStudioPage: React.FC = () => {
                                 [s.id]: { ...cfg, enabled: e.target.checked },
                               }))
                             }
-                            className="rounded border-line accent-sky-500"
+                            className="rounded border-line accent-emerald-600"
                           />
                           <SpanTypeBadge type={s.span_type} />
                           <span>{s.name}</span>
@@ -327,8 +327,8 @@ export const ReplayStudioPage: React.FC = () => {
         )}
 
         {mode === 'live_reexecution' && (
-          <div className="space-y-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-4 text-xs">
-            <div className="flex items-start gap-2 text-amber-300">
+          <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-xs">
+            <div className="flex items-start gap-2 text-amber-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <strong>Safeguarded Live Re-execution:</strong> Sends an explicit HTTP POST to this
@@ -339,9 +339,9 @@ export const ReplayStudioPage: React.FC = () => {
             <div className="font-mono-num text-ink-secondary">
               Configured webhook:{' '}
               {activeProject?.replay_webhook_url ? (
-                <span className="text-emerald-400">{activeProject.replay_webhook_url}</span>
+                <span className="text-accent">{activeProject.replay_webhook_url}</span>
               ) : (
-                <span className="text-rose-400">
+                <span className="text-rose-600">
                   Not configured — add one in{' '}
                   <Link to="/settings" className="underline">
                     Settings &amp; Keys
@@ -399,8 +399,8 @@ export const ReplayStudioPage: React.FC = () => {
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                     result.executed_live
-                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-                      : 'border-sky-500/30 bg-sky-500/10 text-sky-400'
+                      ? 'border-amber-600/25 bg-amber-500/12 text-amber-800'
+                      : 'border-emerald-600/20 bg-emerald-500/12 text-accent'
                   }`}
                 >
                   {result.executed_live ? 'LIVE WEBHOOK EXECUTED' : 'NON-LIVE (NO TOOLS RUN)'}
@@ -482,7 +482,7 @@ export const ReplayStudioPage: React.FC = () => {
                       </td>
                       <td className="px-3 py-2 text-ink-muted">
                         {entry.simulated_override ? (
-                          <span className="inline-flex items-center gap-1 text-sky-400">
+                          <span className="inline-flex items-center gap-1 text-accent">
                             <CheckCircle2 className="h-3 w-3" /> Mocked override
                           </span>
                         ) : (

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Activity, ArrowRight, ShieldCheck, Zap, GitCompare } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, GitCompare, ShieldCheck, Zap } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { ApiError } from '../services/api';
+import { BrandLogo } from '../components/ui/BrandLogo';
 
 export const AuthPage: React.FC = () => {
   const { login, register } = useApp();
@@ -31,26 +33,31 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="grid min-h-screen bg-canvas text-ink lg:grid-cols-12">
-      {/* Left column: developer positioning */}
-      <div className="hidden flex-col justify-between border-r border-line bg-surface p-10 lg:col-span-6 lg:flex">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30">
-            <Activity className="h-4.5 w-4.5" />
-          </div>
-          <span className="text-base font-semibold tracking-tight">
-            AgentTrace <span className="text-accent">AI</span>
-          </span>
+    <div className="hero-aura grid min-h-screen text-ink lg:grid-cols-12">
+      {/* Left column: editorial positioning */}
+      <div className="hidden flex-col justify-between p-10 lg:col-span-6 lg:flex lg:p-14">
+        <div className="flex items-center justify-between">
+          <Link to="/">
+            <BrandLogo variant="dark" />
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3.5 py-1.5 text-xs font-medium text-[#111312] backdrop-blur-sm hover:bg-surface"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Home
+          </Link>
         </div>
 
         <div className="max-w-lg space-y-6">
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-ink">
-            Understand, debug, replay, and improve your AI agents.
+          <h1 className="font-display text-5xl leading-[1.04] text-[#111312]">
+            Observe every execution.
+            <br />
+            <span className="italic">Understand why it failed.</span>
           </h1>
-          <p className="text-sm leading-relaxed text-ink-secondary">
-            Developer-first observability built around real recorded execution traces. Inspect nested
-            model and tool spans, diagnose failures with deterministic evidence, simulate fixes in
-            Replay Studio, and lock them down with regression tests.
+          <p className="text-sm leading-relaxed text-[#4e5551]">
+            Access your workspace-isolated traces, deterministic failure intelligence, Replay
+            Studio, Trace Diff, and evaluation suites. Zero fake metrics, local-first storage.
           </p>
 
           <div className="space-y-3 pt-2">
@@ -63,62 +70,70 @@ export const AuthPage: React.FC = () => {
               {
                 icon: GitCompare,
                 title: 'Trace Diff & Replay Studio',
-                desc: 'Compare two executions span-by-span and simulate mock overrides without executing live tools.',
+                desc: 'Compare executions span-by-span and simulate mock overrides without executing live tools.',
               },
               {
                 icon: ShieldCheck,
                 title: 'Workspace-Isolated & Secret-Redacted',
-                desc: 'Hashed API keys, scrypt password hashing, and automatic sensitive field redaction on SDK and server.',
+                desc: 'SHA-256 hashed API keys, scrypt password hashing, and automatic sensitive-field redaction.',
               },
             ].map((item) => (
               <div
                 key={item.title}
-                className="flex items-start gap-3 rounded-lg border border-line bg-canvas/60 p-3.5"
+                className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface/85 p-4 shadow-soft backdrop-blur-sm"
               >
-                <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-accent">
+                  <item.icon className="h-4 w-4" />
+                </span>
                 <div>
-                  <div className="text-xs font-semibold text-ink">{item.title}</div>
-                  <div className="mt-0.5 text-xs text-ink-secondary">{item.desc}</div>
+                  <div className="text-xs font-semibold text-[#111312]">{item.title}</div>
+                  <div className="mt-0.5 text-xs text-[#4e5551]">{item.desc}</div>
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="font-mono-num text-xs text-ink-muted">
-          Local-first SQLite or PostgreSQL · Zero required external AI provider
+        <div className="font-mono-num text-xs text-[#6b736e]">
+          Local-first SQLite or PostgreSQL · Optional Gemini integration
         </div>
       </div>
 
       {/* Right column: Auth form */}
       <div className="flex items-center justify-center p-6 lg:col-span-6">
         <div className="w-full max-w-md">
-          <div className="mb-6 flex items-center gap-2 lg:hidden">
-            <Activity className="h-5 w-5 text-accent" />
-            <span className="text-base font-semibold">AgentTrace AI</span>
+          <div className="mb-6 flex items-center justify-between lg:hidden">
+            <Link to="/">
+              <BrandLogo variant="dark" />
+            </Link>
+            <Link to="/" className="text-xs font-medium text-ink-secondary hover:text-ink">
+              ← Home
+            </Link>
           </div>
 
-          <div className="panel p-6 sm:p-8">
+          <div className="rounded-3xl border border-line bg-surface p-7 shadow-float sm:p-9">
             <div className="mb-6">
-              <h2 className="text-lg font-semibold text-ink">
-                {mode === 'login' ? 'Sign in to AgentTrace AI' : 'Create your workspace'}
+              <h2 className="font-display text-3xl text-[#111312]">
+                {mode === 'login' ? 'Sign in to AgentTrace' : 'Create your workspace'}
               </h2>
-              <p className="mt-1 text-xs text-ink-secondary">
+              <p className="mt-1.5 text-xs text-ink-secondary">
                 {mode === 'login'
                   ? 'Access your traces, failure analysis, and evaluation suites.'
                   : 'Starts with an empty project and zero fabricated data.'}
               </p>
             </div>
 
-            <div className="mb-5 grid grid-cols-2 rounded-md border border-line bg-canvas p-1 text-xs font-medium">
+            <div className="mb-6 grid grid-cols-2 rounded-full border border-line bg-elevated p-1 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => {
                   setMode('login');
                   setError(null);
                 }}
-                className={`rounded py-1.5 transition-colors ${
-                  mode === 'login' ? 'bg-elevated text-ink' : 'text-ink-muted hover:text-ink'
+                className={`rounded-full py-2 transition-all ${
+                  mode === 'login'
+                    ? 'bg-obsidian text-white shadow-sm'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Sign In
@@ -129,8 +144,10 @@ export const AuthPage: React.FC = () => {
                   setMode('register');
                   setError(null);
                 }}
-                className={`rounded py-1.5 transition-colors ${
-                  mode === 'register' ? 'bg-elevated text-ink' : 'text-ink-muted hover:text-ink'
+                className={`rounded-full py-2 transition-all ${
+                  mode === 'register'
+                    ? 'bg-obsidian text-white shadow-sm'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Create Account
@@ -202,12 +219,12 @@ export const AuthPage: React.FC = () => {
               </div>
 
               {error && (
-                <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700">
                   {error}
                 </div>
               )}
 
-              <button type="submit" disabled={submitting} className="btn-primary w-full">
+              <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
                 {submitting
                   ? 'Please wait…'
                   : mode === 'login'

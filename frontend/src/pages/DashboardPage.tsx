@@ -41,7 +41,7 @@ with client.trace("customer-support-agent", input={"ticket": "refund"}) as trace
     trace.set_output({"status": "approved"})`;
 
 export const DashboardPage: React.FC = () => {
-  const { selectedProjectId, projects } = useApp();
+  const { selectedProjectId, projects, theme } = useApp();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,15 +64,16 @@ export const DashboardPage: React.FC = () => {
   }, [loadMetrics]);
 
   const activeProjectName =
-    projects.find((p) => p.id === selectedProjectId)?.name || 'All projects';
+    projects.find((p) => p.id === selectedProjectId)?.name || 'all projects';
 
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        subtitle={`Real-time database-backed observability overview for ${activeProjectName}.`}
+        eyebrow="Overview"
+        title="Observability Dashboard"
+        subtitle={`Real database-backed execution metrics for ${activeProjectName}.`}
         actions={
-          <button type="button" onClick={() => void loadMetrics()} className="btn-secondary">
+          <button type="button" onClick={() => void loadMetrics()} className="btn-secondary text-xs">
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
           </button>
@@ -95,62 +96,70 @@ export const DashboardPage: React.FC = () => {
               </Link>
             }
           />
-          <JsonBlock title="Python SDK Quickstart" data={SDK_SNIPPET} maxHeight="max-h-96" />
+          <JsonBlock title="Python SDK Quickstart" data={SDK_SNIPPET} maxHeight="max-h-96" dark />
         </div>
       )}
 
       {!loading && !error && metrics && metrics.total_traces > 0 && (
         <div className="space-y-6">
-          {/* KPI Grid */}
+          {/* KPI Grid — Editorial serif numerals inspired by reference */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="panel p-4">
-              <div className="flex items-center justify-between text-xs text-ink-secondary">
-                <span>Total Traces</span>
-                <Activity className="h-4 w-4 text-accent" />
+            <div className="panel p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
+                <span>Total Executions</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-accent">
+                  <Activity className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-semibold text-ink">
+              <div className="mt-3 font-display text-5xl leading-none text-ink">
                 {metrics.total_traces}
               </div>
-              <div className="mt-1 text-xs text-ink-muted">
+              <div className="mt-2 font-mono-num text-[11px] text-ink-muted">
                 {metrics.total_spans} recorded spans
               </div>
             </div>
 
-            <div className="panel p-4">
-              <div className="flex items-center justify-between text-xs text-ink-secondary">
+            <div className="panel p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
                 <span>Success Rate</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-semibold text-emerald-400">
+              <div className="mt-3 font-display text-5xl leading-none text-accent">
                 {metrics.success_rate.toFixed(1)}%
               </div>
-              <div className="mt-1 text-xs text-ink-muted">
-                {metrics.success_count} succeeded executions
+              <div className="mt-2 font-mono-num text-[11px] text-ink-muted">
+                {metrics.success_count} succeeded runs
               </div>
             </div>
 
-            <div className="panel p-4">
-              <div className="flex items-center justify-between text-xs text-ink-secondary">
+            <div className="panel p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
                 <span>Failed / Timeout</span>
-                <AlertTriangle className="h-4 w-4 text-rose-400" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/10 text-rose-600">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-semibold text-rose-400">
+              <div className="mt-3 font-display text-5xl leading-none text-rose-600">
                 {metrics.error_count + metrics.timeout_count}
               </div>
-              <div className="mt-1 text-xs text-ink-muted">
+              <div className="mt-2 font-mono-num text-[11px] text-ink-muted">
                 {metrics.error_count} errors · {metrics.timeout_count} timeouts
               </div>
             </div>
 
-            <div className="panel p-4">
-              <div className="flex items-center justify-between text-xs text-ink-secondary">
+            <div className="panel p-5">
+              <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
                 <span>Average Latency</span>
-                <Clock className="h-4 w-4 text-sky-400" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-elevated text-ink-secondary">
+                  <Clock className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 font-mono-num text-2xl font-semibold text-ink">
+              <div className="mt-3 font-display text-5xl leading-none text-ink">
                 {formatDuration(metrics.avg_duration_ms)}
               </div>
-              <div className="mt-1 text-xs text-ink-muted">
+              <div className="mt-2 font-mono-num text-[11px] text-ink-muted">
                 P95: {formatDuration(metrics.p95_duration_ms)}
               </div>
             </div>
@@ -158,69 +167,75 @@ export const DashboardPage: React.FC = () => {
 
           {/* Trend + Error Distribution */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="panel p-5 lg:col-span-8">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold text-ink">Execution Volume (14 Days)</h2>
-                  <p className="text-xs text-ink-muted">Daily succeeded vs failed recorded traces</p>
-                </div>
+            <div className="panel p-6 lg:col-span-8">
+              <div className="mb-5">
+                <h2 className="text-sm font-semibold text-ink">Execution Activity (14 Days)</h2>
+                <p className="text-xs text-ink-muted">
+                  Daily succeeded vs. failed recorded traces
+                </p>
               </div>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={metrics.daily_trend}>
-                    <CartesianGrid stroke="rgba(148,163,184,0.12)" vertical={false} />
+                    <CartesianGrid
+                      stroke={theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(17,19,18,0.07)'}
+                      vertical={false}
+                    />
                     <XAxis
                       dataKey="date"
                       tickFormatter={(v: string) => v.slice(5)}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      tick={{ fill: '#7a827d', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      tick={{ fill: '#7a827d', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
-                      width={32}
+                      width={30}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0e1219',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: '8px',
+                        backgroundColor: theme === 'dark' ? '#141716' : '#ffffff',
+                        border: theme === 'dark' ? '1px solid rgba(255,255,255,0.12)' : '1px solid rgba(17,19,18,0.1)',
+                        borderRadius: '12px',
+                        boxShadow: '0 8px 24px rgba(17,19,18,0.08)',
                         fontSize: '12px',
                       }}
                     />
                     <Bar dataKey="success" stackId="a" fill="#10b981" name="Success" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="error" stackId="a" fill="#f43f5e" name="Error / Timeout" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="error" stackId="a" fill="#e11d48" name="Error / Timeout" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="panel p-5 lg:col-span-4">
+            <div className="panel p-6 lg:col-span-4">
               <h2 className="text-sm font-semibold text-ink">Error Distribution</h2>
-              <p className="mb-4 text-xs text-ink-muted">Observed exception types &amp; failing tools</p>
+              <p className="mb-5 text-xs text-ink-muted">
+                Observed exception types &amp; failing tools
+              </p>
               {metrics.error_distribution.length === 0 ? (
-                <div className="flex h-48 items-center justify-center rounded-md border border-dashed border-line text-xs text-ink-muted">
+                <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-line text-xs text-ink-muted">
                   No errors recorded in this scope.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   {metrics.error_distribution.map((item) => {
                     const maxCount = metrics.error_distribution[0]?.count || 1;
                     const pct = Math.max(8, (item.count / maxCount) * 100);
                     return (
                       <div key={`${item.category}-${item.label}`}>
-                        <div className="mb-1 flex items-center justify-between text-xs">
+                        <div className="mb-1.5 flex items-center justify-between text-xs">
                           <span className="truncate pr-2 font-mono-num text-ink-secondary">
                             {item.label}
                           </span>
-                          <span className="font-mono-num font-semibold text-rose-400">
+                          <span className="font-mono-num font-semibold text-rose-600">
                             {item.count}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-canvas">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-elevated">
                           <div
                             className="h-full rounded-full bg-rose-500/80"
                             style={{ width: `${pct}%` }}
@@ -234,11 +249,11 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Recent traces + Projects summary */}
+          {/* Recent traces + Projects */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="panel overflow-hidden lg:col-span-8">
-              <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-                <h2 className="text-sm font-semibold text-ink">Recent Activity</h2>
+              <div className="flex items-center justify-between border-b border-line px-6 py-4">
+                <h2 className="text-sm font-semibold text-ink">Recent Traces</h2>
                 <Link
                   to="/traces"
                   className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
@@ -249,22 +264,22 @@ export const DashboardPage: React.FC = () => {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-elevated/40 text-[11px] uppercase tracking-wider text-ink-muted">
+                  <thead className="border-b border-line bg-elevated/60 text-[11px] uppercase tracking-wider text-ink-muted">
                     <tr>
-                      <th className="px-5 py-2.5 font-medium">Trace</th>
-                      <th className="px-3 py-2.5 font-medium">Status</th>
-                      <th className="px-3 py-2.5 font-medium">Model</th>
-                      <th className="px-3 py-2.5 font-medium text-right">Duration</th>
-                      <th className="px-5 py-2.5 font-medium text-right">Started</th>
+                      <th className="px-6 py-3 font-medium">Trace</th>
+                      <th className="px-3 py-3 font-medium">Status</th>
+                      <th className="px-3 py-3 font-medium">Model</th>
+                      <th className="px-3 py-3 font-medium text-right">Duration</th>
+                      <th className="px-6 py-3 font-medium text-right">Started</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {metrics.recent_traces.map((t) => (
-                      <tr key={t.id} className="hover:bg-hover/50">
-                        <td className="px-5 py-3">
+                      <tr key={t.id} className="transition-colors hover:bg-elevated/60">
+                        <td className="px-6 py-3.5">
                           <Link
                             to={`/traces/${t.id}`}
-                            className="font-medium text-ink hover:text-accent"
+                            className="font-semibold text-ink hover:text-accent"
                           >
                             {t.name}
                           </Link>
@@ -272,16 +287,16 @@ export const DashboardPage: React.FC = () => {
                             {shortId(t.id)} · {t.span_count} spans
                           </div>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-3.5">
                           <StatusBadge status={t.status} compact />
                         </td>
-                        <td className="px-3 py-3 font-mono-num text-ink-secondary">
+                        <td className="px-3 py-3.5 font-mono-num text-ink-secondary">
                           {t.model_name || '—'}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono-num text-ink-secondary">
+                        <td className="px-3 py-3.5 text-right font-mono-num text-ink">
                           {formatDuration(t.duration_ms)}
                         </td>
-                        <td className="px-5 py-3 text-right text-ink-muted">
+                        <td className="px-6 py-3.5 text-right text-ink-muted">
                           {formatRelativeTime(t.start_time)}
                         </td>
                       </tr>
@@ -291,28 +306,28 @@ export const DashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="panel p-5 lg:col-span-4">
+            <div className="panel p-6 lg:col-span-4">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-ink">Projects</h2>
-                <Link to="/settings" className="text-xs text-accent hover:underline">
+                <Link to="/settings" className="text-xs font-medium text-accent hover:underline">
                   Manage
                 </Link>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {metrics.projects_summary.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-md border border-line bg-canvas/70 px-3.5 py-2.5"
+                    className="rounded-2xl border border-line bg-elevated px-4 py-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="truncate text-xs font-medium text-ink">{p.name}</span>
-                      <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] uppercase text-ink-muted">
+                      <span className="truncate text-xs font-semibold text-ink">{p.name}</span>
+                      <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium uppercase text-ink-muted">
                         {p.environment}
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between font-mono-num text-[11px] text-ink-secondary">
                       <span>{p.trace_count} traces</span>
-                      <span className={p.error_count > 0 ? 'text-rose-400' : 'text-emerald-400'}>
+                      <span className={p.error_count > 0 ? 'text-rose-600' : 'text-accent'}>
                         {p.trace_count > 0 ? `${p.success_rate}% ok` : 'no traces'}
                       </span>
                     </div>

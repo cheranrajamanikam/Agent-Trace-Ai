@@ -109,6 +109,7 @@ with client.trace("my-agent", input={"prompt": "Hello"}) as trace:
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Settings"
         title="Settings & API Keys"
         subtitle="Manage projects, hashed ingestion API keys, sensitive-field redaction, and Replay webhooks."
       />
@@ -199,8 +200,8 @@ with client.trace("my-agent", input={"prompt": "Hello"}) as trace:
                 </form>
 
                 {createdKey && (
-                  <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3.5">
-                    <div className="mb-1.5 text-xs font-semibold text-emerald-400">
+                  <div className="rounded-xl border border-emerald-600/30 bg-emerald-500/10 p-4">
+                    <div className="mb-1.5 text-xs font-semibold text-accent-ink">
                       Copy your new API key now — it will not be shown again:
                     </div>
                     <div className="flex items-center gap-2">

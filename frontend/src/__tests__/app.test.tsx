@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { ExecutionTimeline } from '../components/traces/ExecutionTimeline';
 import { SeverityBadge, StatusBadge } from '../components/ui/Badges';
 import { formatDuration, shortId } from '../utils/format';
 import { AuthPage } from '../pages/AuthPage';
+import { LandingPage } from '../pages/LandingPage';
 import { AppProvider } from '../contexts/AppContext';
+import { I18nProvider, useI18n } from '../i18n/I18nContext';
 import type { Span } from '../types';
 
 const sampleSpans: Span[] = [
@@ -94,13 +98,62 @@ describe('AgentTrace UI components', () => {
 
   it('switches between sign in and create account on AuthPage', () => {
     render(
-      <AppProvider>
-        <AuthPage />
-      </AppProvider>,
+      <MemoryRouter>
+        <AppProvider>
+          <AuthPage />
+        </AppProvider>
+      </MemoryRouter>,
     );
-    expect(screen.getByText('Sign in to AgentTrace AI')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to AgentTrace')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
     expect(screen.getByText('Create your workspace')).toBeInTheDocument();
     expect(screen.getByLabelText(/Full name/i)).toBeInTheDocument();
+  });
+
+  it('renders redesigned LandingPage with editorial sections and interactive FAQ', () => {
+    render(
+      <MotionConfig reducedMotion="user">
+        <MemoryRouter>
+          <I18nProvider>
+            <AppProvider>
+              <LandingPage />
+            </AppProvider>
+          </I18nProvider>
+        </MemoryRouter>
+      </MotionConfig>,
+    );
+    expect(screen.getByText(/See Everything Your AI Agents Do/i)).toBeInTheDocument();
+    expect(screen.getByText('Built for AI Agent Reliability')).toBeInTheDocument();
+    expect(screen.getByText(/Interactive Sample Trace Preview/i)).toBeInTheDocument();
+
+    const faqBtn = screen.getByRole('button', { name: /How do I instrument my AI agent/i });
+    fireEvent.click(faqBtn);
+    expect(screen.getByText(/zero-dependency Python SDK from sdk/i)).toBeInTheDocument();
+  });
+
+  it('switches UI translations dynamically across locales', () => {
+    const SwitchDemo = () => {
+      const { t, setLocale } = useI18n();
+      return (
+        <div>
+          <span>{t('nav.dashboard')}</span>
+          <button type="button" onClick={() => setLocale('hi')}>HI</button>
+          <button type="button" onClick={() => setLocale('es')}>ES</button>
+          <button type="button" onClick={() => setLocale('fr')}>FR</button>
+        </div>
+      );
+    };
+    render(
+      <I18nProvider>
+        <SwitchDemo />
+      </I18nProvider>,
+    );
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'HI' }));
+    expect(screen.getByText('डैशबोर्ड')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ES' }));
+    expect(screen.getByText('Panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'FR' }));
+    expect(screen.getByText('Tableau de bord')).toBeInTheDocument();
   });
 });

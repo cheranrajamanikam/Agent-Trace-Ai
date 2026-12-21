@@ -5,14 +5,17 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        display: ['"Instrument Serif"', 'Georgia', 'ui-serif', 'serif'],
+        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
         canvas: 'var(--bg-canvas)',
         surface: 'var(--bg-surface)',
         elevated: 'var(--bg-elevated)',
         hover: 'var(--bg-hover)',
+        obsidian: '#111312',
+        'obsidian-soft': '#1A1E1C',
         line: 'var(--border-subtle)',
         'line-strong': 'var(--border-strong)',
         ink: 'var(--text-primary)',
@@ -21,6 +24,17 @@ export default {
         accent: 'var(--accent)',
         'accent-hover': 'var(--accent-hover)',
         'accent-soft': 'var(--accent-soft)',
+        'accent-ink': 'var(--accent-ink)',
+        mint: '#2ED18A',
+      },
+      boxShadow: {
+        soft: '0 8px 30px rgba(17, 19, 18, 0.045)',
+        float: '0 18px 48px rgba(17, 19, 18, 0.10)',
+        orb: '0 0 70px rgba(46, 209, 138, 0.35)',
+      },
+      borderRadius: {
+        '2xl': '1.125rem',
+        '3xl': '1.5rem',
       },
     },
   },

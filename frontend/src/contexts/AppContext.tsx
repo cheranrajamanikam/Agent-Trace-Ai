@@ -24,6 +24,8 @@ interface AppContextValue {
   toggleTheme: () => void;
   streamStatus: StreamStatus;
   liveEvents: LiveEvent[];
+  lastEventSeq: number;
+  lastSyncedAt: string | null;
   clearLiveEvents: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string, workspaceName?: string) => Promise<void>;
@@ -44,10 +46,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [loadingAuth, setLoadingAuth] = useState<boolean>(true);
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem('agenttrace_theme');
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   });
   const [streamStatus, setStreamStatus] = useState<StreamStatus>('disconnected');
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
+  const [lastEventSeq, setLastEventSeq] = useState<number>(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
@@ -125,31 +129,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     setStreamStatus('connecting');
-    const url = `${API_BASE_URL}/api/v1/live/stream?token=${encodeURIComponent(token)}&workspace_id=${encodeURIComponent(workspace.id)}`;
+    const url = `${API_BASE_URL}/api/v1/live/stream?token=${encodeURIComponent(token)}&workspace_id=${encodeURIComponent(workspace.id)}&since_seq=${lastEventSeq}`;
     const es = new EventSource(url);
     eventSourceRef.current = es;
 
-    const handleConnected = () => setStreamStatus('connected');
+    const handleConnected = () => {
+      setStreamStatus('connected');
+      setLastSyncedAt(new Date().toISOString());
+    };
     const handleTraceEvent = (e: MessageEvent) => {
       try {
-        const parsed = JSON.parse(e.data) as LiveEvent;
+        const parsed = JSON.parse(e.data) as LiveEvent & { seq?: number };
+        if (typeof parsed.seq === 'number' && parsed.seq > 0) {
+          setLastEventSeq((prev) => Math.max(prev, parsed.seq || 0));
+        }
+        setLastSyncedAt(new Date().toISOString());
         setLiveEvents((prev) => [parsed, ...prev].slice(0, 100));
       } catch {
         // Ignore malformed event payloads
       }
     };
 
-    es.onopen = () => setStreamStatus('connected');
+    es.onopen = handleConnected;
     es.addEventListener('connected', handleConnected);
     es.addEventListener('trace.ingested', handleTraceEvent as EventListener);
     es.addEventListener('trace.failed', handleTraceEvent as EventListener);
     es.addEventListener('trace.completed', handleTraceEvent as EventListener);
+    es.addEventListener('alert.triggered', handleTraceEvent as EventListener);
+    es.addEventListener('prediction.generated', handleTraceEvent as EventListener);
+    es.addEventListener('plugin.status_changed', handleTraceEvent as EventListener);
+    es.addEventListener('annotation.created', handleTraceEvent as EventListener);
     es.onerror = () => setStreamStatus('connecting');
 
     return () => {
       es.close();
       eventSourceRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, workspace]);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -223,6 +239,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleTheme,
         streamStatus,
         liveEvents,
+        lastEventSeq,
+        lastSyncedAt,
         clearLiveEvents,
         login,
         register,

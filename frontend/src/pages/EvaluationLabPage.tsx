@@ -113,6 +113,7 @@ export const EvaluationLabPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Quality"
         title="Evaluation Lab"
         subtitle="Score recorded traces using deterministic evaluators and track quality across runs."
         actions={

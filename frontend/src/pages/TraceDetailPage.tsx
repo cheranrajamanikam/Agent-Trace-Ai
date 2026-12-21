@@ -23,7 +23,12 @@ export const TraceDetailPage: React.FC = () => {
   const [trace, setTrace] = useState<TraceDetail | null>(null);
   const [selectedSpan, setSelectedSpan] = useState<Span | null>(null);
   const [analysis, setAnalysis] = useState<TraceAnalysisResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<'timeline' | 'intelligence' | 'io'>('timeline');
+  const [activeTab, setActiveTab] = useState<'timeline' | 'intelligence' | 'io' | 'collab'>('timeline');
+  const [annotations, setAnnotations] = useState<any[]>([]);
+  const [newComment, setNewComment] = useState('');
+  const [translations, setTranslations] = useState<any[]>([]);
+  const [targetLang, setTargetLang] = useState('en');
+  const [translating, setTranslating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingAi, setLoadingAi] = useState(false);
   const [creatingReg, setCreatingReg] = useState(false);
@@ -33,12 +38,16 @@ export const TraceDetailPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [detail, detAnalysis] = await Promise.all([
+      const [detail, detAnalysis, anns, trans] = await Promise.all([
         api.getTrace(traceId),
         api.analyzeTrace(traceId, false),
+        api.listAnnotations(traceId).catch(() => []),
+        api.listTranslations(traceId).catch(() => []),
       ]);
       setTrace(detail);
       setAnalysis(detAnalysis);
+      setAnnotations(anns);
+      setTranslations(trans);
       const firstErr = detail.spans.find((s) => s.status === 'error' || s.status === 'timeout');
       setSelectedSpan(firstErr || detail.spans[0] || null);
     } catch (err: any) {
@@ -93,7 +102,7 @@ export const TraceDetailPage: React.FC = () => {
             Back to Trace Explorer
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold tracking-tight text-ink">{trace.name}</h1>
+            <h1 className="font-display text-3xl text-ink sm:text-4xl">{trace.name}</h1>
             <StatusBadge status={trace.status} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono-num text-xs text-ink-muted">
@@ -132,6 +141,7 @@ export const TraceDetailPage: React.FC = () => {
           { id: 'timeline', label: `Execution Timeline (${trace.spans.length})` },
           { id: 'intelligence', label: `Failure Intelligence (${findingCount})` },
           { id: 'io', label: 'Trace Input / Output & Metadata' },
+          { id: 'collab', label: `Notes & Translation (${annotations.length})` },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -161,14 +171,14 @@ export const TraceDetailPage: React.FC = () => {
             />
 
             {trace.error_message && (
-              <div className="panel border-rose-500/30 bg-rose-500/5 p-4">
-                <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
+              <div className="panel border-rose-500/25 bg-rose-500/[0.04] p-5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-700">
                   <AlertTriangle className="h-4 w-4" />
                   Trace Error: {trace.error_type || trace.status}
                 </div>
-                <p className="mt-1.5 font-mono-num text-xs text-rose-300">{trace.error_message}</p>
+                <p className="mt-1.5 font-mono-num text-xs text-rose-700">{trace.error_message}</p>
                 {trace.error_traceback && (
-                  <pre className="mt-3 max-h-48 overflow-auto rounded border border-rose-500/20 bg-canvas p-3 font-mono-num text-[11px] text-rose-200/90">
+                  <pre className="mt-3 max-h-48 overflow-auto rounded-xl border border-rose-500/20 bg-surface p-3.5 font-mono-num text-[11px] text-rose-800">
                     {trace.error_traceback}
                   </pre>
                 )}
@@ -204,11 +214,11 @@ export const TraceDetailPage: React.FC = () => {
                 </div>
 
                 {selectedSpan.error_message && (
-                  <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-3">
-                    <div className="text-[11px] font-semibold uppercase text-rose-400">
+                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.05] p-3.5">
+                    <div className="text-[11px] font-semibold uppercase text-rose-700">
                       {selectedSpan.error_type || 'Span Error'}
                     </div>
-                    <p className="mt-1 font-mono-num text-xs text-rose-300">
+                    <p className="mt-1 font-mono-num text-xs text-rose-700">
                       {selectedSpan.error_message}
                     </p>
                   </div>
@@ -258,13 +268,13 @@ export const TraceDetailPage: React.FC = () => {
           </div>
 
           {analysis.ai_analysis && (
-            <div className="panel border-sky-500/30 bg-sky-500/5 p-4 space-y-2.5">
+            <div className="panel border-emerald-500/30 bg-emerald-500/[0.05] p-5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
+                <div className="flex items-center gap-2 text-xs font-semibold text-accent">
                   <Sparkles className="h-4 w-4" />
                   Optional AI-Assisted Summary ({analysis.ai_analysis.provider})
                 </div>
-                <span className="rounded border border-sky-500/30 px-2 py-0.5 font-mono-num text-[10px] uppercase text-sky-300">
+                <span className="rounded-full border border-emerald-600/25 px-2.5 py-0.5 font-mono-num text-[10px] uppercase text-accent">
                   {analysis.ai_analysis.status}
                 </span>
               </div>
@@ -379,6 +389,95 @@ export const TraceDetailPage: React.FC = () => {
           <JsonBlock title="Trace Output" data={trace.output_data} maxHeight="max-h-96" />
           <div className="lg:col-span-2">
             <JsonBlock title="Trace Metadata" data={trace.metadata_json} maxHeight="max-h-72" />
+          </div>
+        </div>
+      )}
+
+      {/* Tab 4: Collaborative Annotations & Multilingual Translation */}
+      {activeTab === 'collab' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="panel space-y-4 p-5">
+            <h2 className="text-sm font-semibold text-ink">Collaborative Investigation Notes</h2>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newComment.trim()) return;
+                void api
+                  .createAnnotation(trace.id, { comment: newComment.trim(), investigation_status: 'investigating' })
+                  .then((created) => {
+                    setAnnotations((prev) => [created, ...prev]);
+                    setNewComment('');
+                  });
+              }}
+              className="flex gap-2"
+            >
+              <input
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                placeholder="Add shared investigation note…"
+                className="input-field flex-1 text-xs"
+              />
+              <button type="submit" className="btn-primary text-xs">Post</button>
+            </form>
+            <div className="space-y-2">
+              {annotations.length === 0 ? (
+                <p className="text-xs text-ink-muted">No notes posted yet.</p>
+              ) : (
+                annotations.map((a) => (
+                  <div key={a.id} className="rounded-xl border border-line bg-elevated p-3 text-xs">
+                    <div className="flex justify-between text-[11px] text-ink-muted">
+                      <span className="font-semibold text-ink">{a.author_name}</span>
+                      <span>{formatTimestamp(a.created_at)}</span>
+                    </div>
+                    <p className="mt-1 text-ink-secondary">{a.comment}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="panel space-y-4 p-5">
+            <h2 className="text-sm font-semibold text-ink">Multilingual Trace Translation</h2>
+            <div className="flex gap-2">
+              <select value={targetLang} onChange={(e) => setTargetLang(e.target.value)} className="input-field text-xs">
+                <option value="en">English (en)</option>
+                <option value="hi">Hindi (hi)</option>
+                <option value="kn">Kannada (kn)</option>
+                <option value="ta">Tamil (ta)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+              </select>
+              <button
+                type="button"
+                disabled={translating}
+                onClick={() => {
+                  setTranslating(true);
+                  void api
+                    .translateTrace(trace.id, targetLang)
+                    .then((tr) => setTranslations((prev) => [tr, ...prev.filter((x) => x.target_language !== tr.target_language)]))
+                    .finally(() => setTranslating(false));
+                }}
+                className="btn-primary shrink-0 text-xs"
+              >
+                {translating ? 'Translating…' : 'Translate'}
+              </button>
+            </div>
+            <div className="space-y-3">
+              {translations.map((tr) => (
+                <div key={tr.id} className="rounded-xl border border-line bg-elevated p-3.5 text-xs space-y-1.5">
+                  <div className="flex justify-between font-mono-num text-[10px] text-accent">
+                    <span>{tr.source_language} → {tr.target_language}</span>
+                    <span>{tr.provider}</span>
+                  </div>
+                  <p className="text-ink">{tr.translated_summary}</p>
+                </div>
+              ))}
+              {translations.length === 0 && (
+                <p className="text-xs text-ink-muted">
+                  Originals are always preserved separately. Redaction runs before external translation.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}

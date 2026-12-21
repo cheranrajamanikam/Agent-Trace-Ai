@@ -87,6 +87,7 @@ export const TraceDiffPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Debugging"
         title="Trace Diff"
         subtitle="Compare execution paths, spans, tools, latency, errors, and payloads between two recorded traces."
       />
@@ -169,9 +170,9 @@ export const TraceDiffPage: React.FC = () => {
               <div
                 className={`mt-2 font-mono-num text-xl font-semibold ${
                   diff.duration_delta_ms !== null && diff.duration_delta_ms < 0
-                    ? 'text-emerald-400'
+                    ? 'text-accent'
                     : diff.duration_delta_ms !== null && diff.duration_delta_ms > 0
-                      ? 'text-rose-400'
+                      ? 'text-rose-600'
                       : 'text-ink'
                 }`}
               >
@@ -324,11 +325,11 @@ export const TraceDiffPage: React.FC = () => {
                           <span className="font-semibold text-ink">{c.path}</span>
                           <span className="uppercase text-ink-muted">{c.change_type}</span>
                         </div>
-                        {c.before !== undefined && (
-                          <div className="mt-1 text-rose-400">- {JSON.stringify(c.before)}</div>
+                {c.before !== undefined && (
+                          <div className="mt-1 text-rose-600">- {JSON.stringify(c.before)}</div>
                         )}
                         {c.after !== undefined && (
-                          <div className="mt-0.5 text-emerald-400">+ {JSON.stringify(c.after)}</div>
+                          <div className="mt-0.5 text-accent">+ {JSON.stringify(c.after)}</div>
                         )}
                       </div>
                     ))}

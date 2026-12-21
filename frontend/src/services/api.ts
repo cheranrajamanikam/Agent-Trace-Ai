@@ -255,4 +255,92 @@ export const api = {
     request<EvaluationCompareResponse>(
       `/api/v1/evaluations/${evalId}/compare?run_a_id=${encodeURIComponent(runAId)}&run_b_id=${encodeURIComponent(runBId)}`,
     ),
+
+  // Annotations & Translations
+  listAnnotations: (traceId: string) => request<any[]>(`/api/v1/traces/${traceId}/annotations`),
+  createAnnotation: (traceId: string, payload: { comment: string; span_id?: string; investigation_status?: string }) =>
+    request<any>(`/api/v1/traces/${traceId}/annotations`, { method: 'POST', body: JSON.stringify(payload) }),
+  listTranslations: (traceId: string) => request<any[]>(`/api/v1/traces/${traceId}/translations`),
+  translateTrace: (traceId: string, targetLanguage: string) =>
+    request<any>(`/api/v1/traces/${traceId}/translate`, {
+      method: 'POST',
+      body: JSON.stringify({ target_language: targetLanguage }),
+    }),
+  exportTraces: (projectId?: string) =>
+    request<any>(`/api/v1/traces/export${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+
+  // Release 2 Intelligence
+  getReliabilityIndex: (projectId?: string) =>
+    request<any>(`/api/v1/intelligence/reliability-index${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  getAgentMap: (projectId?: string) =>
+    request<any>(`/api/v1/intelligence/agent-map${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  listPredictions: (projectId?: string) =>
+    request<any[]>(`/api/v1/intelligence/predictions${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  generatePredictions: (payload: { project_id?: string; horizon_hours?: number } = {}) =>
+    request<any[]>('/api/v1/intelligence/predictions/generate', { method: 'POST', body: JSON.stringify(payload) }),
+  runWhatIf: (payload: {
+    project_id?: string;
+    traffic_multiplier: number;
+    target_model?: string;
+    tool_calls_delta: number;
+    max_retries: number;
+  }) => request<any>('/api/v1/intelligence/what-if', { method: 'POST', body: JSON.stringify(payload) }),
+  listChanges: (projectId?: string) =>
+    request<any[]>(`/api/v1/intelligence/changes${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  createChange: (payload: {
+    project_id: string;
+    agent_name?: string;
+    change_type: string;
+    title: string;
+    version_ref?: string;
+    description?: string;
+  }) => request<any>('/api/v1/intelligence/changes', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteChange: (id: string) => request<void>(`/api/v1/intelligence/changes/${id}`, { method: 'DELETE' }),
+  askCopilot: (payload: { question: string; trace_id?: string; project_id?: string }) =>
+    request<any>('/api/v1/intelligence/copilot', { method: 'POST', body: JSON.stringify(payload) }),
+  listRemediations: () => request<any[]>('/api/v1/intelligence/remediations'),
+  createRemediation: (traceId: string) =>
+    request<any>('/api/v1/intelligence/remediations', { method: 'POST', body: JSON.stringify({ trace_id: traceId }) }),
+  decideRemediation: (wfId: string, decision: 'approve' | 'reject') =>
+    request<any>(`/api/v1/intelligence/remediations/${wfId}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
+
+  // Release 3 Governance & Platform
+  getPermissions: () => request<any>('/api/v1/governance/permissions'),
+  listMembers: () => request<any>('/api/v1/governance/members'),
+  inviteMember: (email: string, role: string) =>
+    request<any>('/api/v1/governance/invitations', { method: 'POST', body: JSON.stringify({ email, role }) }),
+  listCustomRoles: () => request<any[]>('/api/v1/governance/roles'),
+  createCustomRole: (payload: { name: string; description?: string; permissions: string[] }) =>
+    request<any>('/api/v1/governance/roles', { method: 'POST', body: JSON.stringify(payload) }),
+  listAuditLogs: () => request<any[]>('/api/v1/governance/audit-logs'),
+  updateLanguagePref: (preferred_language: string) =>
+    request<any>('/api/v1/governance/preferences/language', {
+      method: 'PATCH',
+      body: JSON.stringify({ preferred_language }),
+    }),
+  getPluginCatalog: () => request<any[]>('/api/v1/platform/plugins/catalog'),
+  listPlugins: () => request<any[]>('/api/v1/platform/plugins'),
+  installPlugin: (plugin_id: string, config: Record<string, any> = {}) =>
+    request<any>('/api/v1/platform/plugins/install', { method: 'POST', body: JSON.stringify({ plugin_id, config }) }),
+  updatePlugin: (id: string, payload: { enabled?: boolean; config?: Record<string, any> }) =>
+    request<any>(`/api/v1/platform/plugins/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  uninstallPlugin: (id: string) => request<void>(`/api/v1/platform/plugins/${id}`, { method: 'DELETE' }),
+  listIntegrations: () => request<any[]>('/api/v1/platform/integrations'),
+  createIntegration: (payload: { provider: string; name: string; endpoint_url?: string }) =>
+    request<any>('/api/v1/platform/integrations', { method: 'POST', body: JSON.stringify(payload) }),
+  listAlertRules: () => request<any[]>('/api/v1/platform/alerts/rules'),
+  createAlertRule: (payload: {
+    project_id?: string;
+    name: string;
+    metric: string;
+    operator: string;
+    threshold: number;
+    severity: string;
+  }) => request<any>('/api/v1/platform/alerts/rules', { method: 'POST', body: JSON.stringify(payload) }),
+  listAlertEvents: () => request<any[]>('/api/v1/platform/alerts/events'),
+  resolveAlertEvent: (id: string) =>
+    request<any>(`/api/v1/platform/alerts/events/${id}/resolve`, { method: 'PATCH' }),
 };

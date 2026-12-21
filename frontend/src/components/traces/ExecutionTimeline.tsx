@@ -41,13 +41,13 @@ const barColor = (span: Span): string => {
     case 'llm':
       return 'bg-indigo-500';
     case 'tool':
-      return 'bg-amber-400';
+      return 'bg-amber-500';
     case 'retrieval':
-      return 'bg-teal-400';
+      return 'bg-teal-500';
     case 'agent':
-      return 'bg-sky-400';
+      return 'bg-emerald-500';
     default:
-      return 'bg-slate-400';
+      return 'bg-stone-500';
   }
 };
 
@@ -85,10 +85,10 @@ export const ExecutionTimeline: React.FC<{
 
   return (
     <div className="panel overflow-hidden">
-      <div className="grid grid-cols-12 border-b border-line bg-elevated/60 px-3 py-2 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+      <div className="grid grid-cols-12 border-b border-line bg-elevated px-4 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
         <div className="col-span-5">Span</div>
-        <div className="col-span-2 text-right pr-3">Duration</div>
-        <div className="col-span-5 flex items-center justify-between">
+        <div className="col-span-2 pr-3 text-right">Duration</div>
+        <div className="col-span-5 flex items-center justify-between font-mono-num">
           <span>0 ms</span>
           <span>{formatDuration(totalMs / 2)}</span>
           <span>{formatDuration(totalMs)}</span>
@@ -99,8 +99,8 @@ export const ExecutionTimeline: React.FC<{
         {ordered.map(({ span, depth }) => {
           const st = new Date(span.start_time).getTime();
           const dur = span.duration_ms ?? (span.end_time ? new Date(span.end_time).getTime() - st : 0);
-          const leftPct = Math.max(0, Math.min(98, ((st - originMs) / totalMs) * 100));
-          const widthPct = Math.max(1.5, Math.min(100 - leftPct, (dur / totalMs) * 100));
+          const leftPct = Math.max(0, Math.min(97, ((st - originMs) / totalMs) * 100));
+          const widthPct = Math.max(2, Math.min(100 - leftPct, (dur / totalMs) * 100));
           const isSelected = selectedSpanId === span.id;
           const isFailed = span.status === 'error' || span.status === 'timeout';
 
@@ -110,9 +110,9 @@ export const ExecutionTimeline: React.FC<{
               type="button"
               onClick={() => onSelectSpan(span)}
               className={classNames(
-                'grid w-full grid-cols-12 items-center px-3 py-2.5 text-left transition-colors',
-                isSelected ? 'bg-accent-soft' : 'hover:bg-hover/60',
-                isFailed && !isSelected && 'bg-rose-500/[0.04]',
+                'grid w-full grid-cols-12 items-center px-4 py-3 text-left transition-colors',
+                isSelected ? 'bg-accent-soft' : 'hover:bg-elevated/70',
+                isFailed && !isSelected && 'bg-rose-500/[0.035]',
               )}
             >
               <div
@@ -126,13 +126,13 @@ export const ExecutionTimeline: React.FC<{
                 <span
                   className={classNames(
                     'truncate text-xs font-medium',
-                    isFailed ? 'text-rose-400' : 'text-ink',
+                    isFailed ? 'text-rose-600' : 'text-ink',
                   )}
                   title={span.name}
                 >
                   {span.name}
                 </span>
-                {isFailed && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />}
+                {isFailed && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />}
               </div>
 
               <div className="col-span-2 pr-3 text-right font-mono-num text-xs text-ink-secondary">
@@ -140,12 +140,12 @@ export const ExecutionTimeline: React.FC<{
               </div>
 
               <div className="col-span-5">
-                <div className="relative h-5 w-full rounded bg-canvas/80">
+                <div className="relative h-5 w-full rounded-full bg-canvas">
                   <div
                     className={classNames(
-                      'absolute top-1/2 h-2.5 -translate-y-1/2 rounded-sm transition-all',
+                      'absolute top-1/2 h-2.5 -translate-y-1/2 rounded-full transition-all',
                       barColor(span),
-                      isSelected && 'ring-2 ring-white/50',
+                      isSelected && 'ring-2 ring-emerald-500/40',
                     )}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   />

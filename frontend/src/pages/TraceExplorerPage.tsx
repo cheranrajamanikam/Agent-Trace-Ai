@@ -102,6 +102,7 @@ export const TraceExplorerPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        eyebrow="Observability"
         title="Trace Explorer"
         subtitle="Search, filter, sort, and inspect recorded AI agent execution traces."
         actions={
@@ -240,21 +241,21 @@ export const TraceExplorerPage: React.FC = () => {
               <tbody className="divide-y divide-line">
                 {data.items.map((t) => (
                   <tr key={t.id} className="hover:bg-hover/50">
-                    <td className="px-4 py-3">
-                      <Link
-                        to={`/traces/${t.id}`}
-                        className="block font-medium text-ink hover:text-accent"
-                      >
-                        {t.name}
-                      </Link>
-                      <div className="mt-0.5 flex items-center gap-2 font-mono-num text-[11px] text-ink-muted">
-                        <span>{shortId(t.id)}</span>
-                        {t.project_name && <span>· {t.project_name}</span>}
-                        {t.error_type && (
-                          <span className="text-rose-400">· {t.error_type}</span>
-                        )}
-                      </div>
-                    </td>
+                      <td className="px-4 py-3.5">
+                        <Link
+                          to={`/traces/${t.id}`}
+                          className="block font-semibold text-ink hover:text-accent"
+                        >
+                          {t.name}
+                        </Link>
+                        <div className="mt-0.5 flex items-center gap-2 font-mono-num text-[11px] text-ink-muted">
+                          <span>{shortId(t.id)}</span>
+                          {t.project_name && <span>· {t.project_name}</span>}
+                          {t.error_type && (
+                            <span className="text-rose-600">· {t.error_type}</span>
+                          )}
+                        </div>
+                      </td>
                     <td className="px-3 py-3">
                       <StatusBadge status={t.status} compact />
                     </td>
@@ -278,7 +279,7 @@ export const TraceExplorerPage: React.FC = () => {
                     <td className="px-3 py-3 text-right font-mono-num text-ink-secondary">
                       {t.span_count}
                       {t.error_span_count > 0 && (
-                        <span className="ml-1 text-rose-400">({t.error_span_count} err)</span>
+                      <span className="ml-1 text-rose-600">({t.error_span_count} err)</span>
                       )}
                     </td>
                     <td className="px-3 py-3 text-right font-mono-num text-ink">
@@ -299,7 +300,7 @@ export const TraceExplorerPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => void handleDelete(t.id)}
-                          className="rounded p-1.5 text-ink-muted hover:bg-hover hover:text-rose-400"
+                          className="rounded-full p-1.5 text-ink-muted hover:bg-hover hover:text-rose-600"
                           title="Delete trace"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

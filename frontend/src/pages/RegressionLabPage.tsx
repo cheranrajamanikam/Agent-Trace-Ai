@@ -111,6 +111,7 @@ export const RegressionLabPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Quality"
         title="Regression Lab"
         subtitle="Turn recorded failures into repeatable deterministic assertions against stored traces."
         actions={
@@ -232,7 +233,7 @@ export const RegressionLabPage: React.FC = () => {
                   {t.latest_run ? (
                     <span
                       className={`inline-flex items-center gap-1 font-medium ${
-                        t.latest_run.passed ? 'text-emerald-400' : 'text-rose-400'
+                        t.latest_run.passed ? 'text-accent' : 'text-rose-600'
                       }`}
                     >
                       {t.latest_run.passed ? (

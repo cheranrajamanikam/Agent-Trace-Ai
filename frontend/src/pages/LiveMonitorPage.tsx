@@ -33,6 +33,7 @@ export const LiveMonitorPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Observability"
         title="Live Monitor"
         subtitle="Real-time Server-Sent Events (SSE) stream of newly ingested traces in your active workspace."
         actions={
@@ -40,10 +41,10 @@ export const LiveMonitorPage: React.FC = () => {
             <span
               className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
                 streamStatus === 'connected'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                  ? 'border-emerald-600/25 bg-emerald-500/12 text-accent'
                   : streamStatus === 'connecting'
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-                    : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+                    ? 'border-amber-600/25 bg-amber-500/12 text-amber-800'
+                    : 'border-rose-600/25 bg-rose-500/12 text-rose-700'
               }`}
             >
               <span

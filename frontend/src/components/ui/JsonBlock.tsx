@@ -6,7 +6,8 @@ export const JsonBlock: React.FC<{
   title?: string;
   data: any;
   maxHeight?: string;
-}> = ({ title, data, maxHeight = 'max-h-72' }) => {
+  dark?: boolean;
+}> = ({ title, data, maxHeight = 'max-h-72', dark = false }) => {
   const [copied, setCopied] = useState(false);
   const formatted = prettyJson(data);
 
@@ -17,24 +18,52 @@ export const JsonBlock: React.FC<{
   };
 
   return (
-    <div className="overflow-hidden rounded-md border border-line bg-canvas">
+    <div
+      className={
+        dark
+          ? 'overflow-hidden rounded-2xl border border-white/10 bg-[#111312] text-emerald-50'
+          : 'overflow-hidden rounded-xl border border-line bg-elevated'
+      }
+    >
       {title && (
-        <div className="flex items-center justify-between border-b border-line bg-elevated/60 px-3 py-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
+        <div
+          className={
+            dark
+              ? 'flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-2.5'
+              : 'flex items-center justify-between border-b border-line bg-surface/80 px-3.5 py-2'
+          }
+        >
+          <span
+            className={
+              dark
+                ? 'font-mono-num text-[11px] font-medium uppercase tracking-wider text-stone-400'
+                : 'text-[11px] font-medium uppercase tracking-wider text-ink-muted'
+            }
+          >
             {title}
           </span>
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-hover hover:text-ink"
+            className={
+              dark
+                ? 'inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] text-stone-300 transition-colors hover:border-emerald-400/40 hover:text-emerald-300'
+                : 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-ink-muted transition-colors hover:bg-hover hover:text-ink'
+            }
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            {copied ? (
+              <Check className="h-3 w-3 text-emerald-400" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
             {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
       )}
       <pre
-        className={`overflow-auto p-3 font-mono-num text-xs leading-relaxed text-ink-secondary ${maxHeight}`}
+        className={`overflow-auto p-4 font-mono-num text-xs leading-relaxed ${
+          dark ? 'text-stone-200' : 'text-ink-secondary'
+        } ${maxHeight}`}
       >
         {formatted}
       </pre>
