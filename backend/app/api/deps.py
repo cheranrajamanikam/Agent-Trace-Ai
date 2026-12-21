@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from fastapi import Depends, Header, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import API_KEY_PREFIX, decode_access_token, hash_api_key
+from app.database.session import get_db
+from app.models.entities import APIKey, Project, User, Workspace, WorkspaceMember
+
+
+@dataclass
+class AuthContext:
+    user: User
+    workspace: Workspace
+    role: str
+
+
+def _extract_bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    parts = authorization.split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip()
+    return None
+
+
+def _resolve_user_workspace(
+    db: Session,
+    user: User,
+    preferred_workspace_id: str | None = None,
+) -> tuple[Workspace, str]:
+    memberships = (
+        db.execute(
+            select(WorkspaceMember).where(WorkspaceMember.user_id == user.id)
+        )
+        .scalars()
+        .all()
+    )
+    if not memberships:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User does not belong to any workspace.",
+        )
+
+    chosen = memberships[0]
+    if preferred_workspace_id:
+        for m in memberships:
+            if m.workspace_id == preferred_workspace_id:
+                chosen = m
+                break
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access to the requested workspace is denied.",
+            )
+
+    workspace = db.get(Workspace, chosen.workspace_id)
+    if not workspace:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
+    return workspace, chosen.role
+
+
+def get_auth_context(
+    authorization: str | None = Header(default=None),
+    x_workspace_id: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> AuthContext:
+    token = _extract_bearer(authorization)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    payload = decode_access_token(token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token.",
+        )
+    user = db.get(User, str(payload["sub"]))
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account not found or inactive.",
+        )
+    preferred_wid = x_workspace_id or payload.get("wid")
+    workspace, role = _resolve_user_workspace(db, user, preferred_wid)
+    return AuthContext(user=user, workspace=workspace, role=role)
+
+
+def get_sse_auth_context(
+    token: str | None = Query(default=None),
+    workspace_id: str | None = Query(default=None),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> AuthContext:
+    raw_token = _extract_bearer(authorization) or token
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token required for live stream.",
+        )
+    payload = decode_access_token(raw_token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired stream token.",
+        )
+    user = db.get(User, str(payload["sub"]))
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user.")
+    workspace, role = _resolve_user_workspace(db, user, workspace_id or payload.get("wid"))
+    return AuthContext(user=user, workspace=workspace, role=role)
+
+
+def resolve_ingestion_project(
+    project_id: str | None,
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    x_workspace_id: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Project:
+    """Authenticate trace ingestion via project API key OR authenticated JWT."""
+    bearer = _extract_bearer(authorization)
+    candidate_key = x_api_key or (bearer if bearer and bearer.startswith(API_KEY_PREFIX) else None)
+
+    if candidate_key:
+        key_hash = hash_api_key(candidate_key.strip())
+        api_key = db.execute(
+            select(APIKey).where(APIKey.key_hash == key_hash, APIKey.is_active.is_(True))
+        ).scalar_one_or_none()
+        if not api_key:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or revoked API key.",
+            )
+        project = db.get(Project, api_key.project_id)
+        if not project:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+        api_key.last_used_at = datetime.now(UTC)
+        db.commit()
+        return project
+
+    if bearer:
+        payload = decode_access_token(bearer)
+        if not payload:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token.",
+            )
+        user = db.get(User, str(payload["sub"]))
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user.")
+        workspace, _ = _resolve_user_workspace(db, user, x_workspace_id or payload.get("wid"))
+        if project_id:
+            project = db.execute(
+                select(Project).where(
+                    Project.id == project_id, Project.workspace_id == workspace.id
+                )
+            ).scalar_one_or_none()
+            if not project:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found in active workspace.",
+                )
+            return project
+        default_proj = db.execute(
+            select(Project)
+            .where(Project.workspace_id == workspace.id)
+            .order_by(Project.created_at.asc())
+        ).scalars().first()
+        if not default_proj:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No project exists in this workspace yet.",
+            )
+        return default_proj
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Provide X-API-Key or Authorization Bearer token for trace ingestion.",
+    )
