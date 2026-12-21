@@ -1,56 +1,63 @@
 # Local Development Guide (Windows 11)
 
-## Prerequisites
+## Required Software
 
-- Python 3.11+
-- Node.js 20+ (and `npm`)
-- Git
-- Optional: Docker Desktop (only needed for PostgreSQL / containerized deployment)
+- **Node.js 18+** (includes `npm`)
+- **Python 3.10+** (select "Add Python to PATH" during installation)
+- **Git**
+- *Optional:* **Docker Desktop** (only needed for PostgreSQL / containerized deployment)
 
-## 1. Environment Configuration
+## 1. First-Time Setup
 
-Copy `.env.example` to `.env`:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-By default, local development uses SQLite (`DATABASE_URL=sqlite:///./agenttrace.db`) and requires zero external services. Add `GEMINI_API_KEY=` only if you want optional AI-assisted failure explanations.
-
-## 2. Backend Setup & Startup
+From the project root:
 
 ```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\pip.exe install --no-build-isolation --no-deps -e ..\sdk
-.\.venv\Scripts\alembic.exe upgrade head
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
+npm run setup
 ```
 
-Or run the helper script from the repo root:
+This creates `backend\.venv`, installs backend + editable `sdk/` dependencies, installs `frontend` npm packages, safely copies `.env.example` → `.env` if missing (without overwriting existing credentials), and runs `alembic upgrade head`.
+
+## 2. Environment Check
 
 ```powershell
-.\scripts\dev-backend.ps1
+npm run check
 ```
 
-## 3. Frontend Setup & Startup
+Verifies Node.js, npm, Python, virtual environment packages, frontend dependencies, `.env`, database reachability, and availability of ports `8000` and `5173`.
+
+## 3. Single-Command Startup
 
 ```powershell
-cd frontend
-npm install
-npm run dev -- --host 127.0.0.1 --port 5173
+npm run dev
 ```
 
-Or run:
+`scripts/dev.mjs` automatically:
+1. Ensures `.env` exists (bootstraps from `.env.example` if missing).
+2. Verifies local dependencies (runs `scripts/setup.ps1` if missing; never modifies global system packages).
+3. Detects port conflicts on `8000` and `5173` with owning PID hints.
+4. Checks database connectivity (auto-starts Docker Compose `db` when configured for PostgreSQL) and runs `alembic upgrade head`.
+5. Starts FastAPI (`uvicorn --reload`) and waits until `http://127.0.0.1:8000/api/v1/health` confirms DB connectivity.
+6. Starts Vite (`--strictPort`) pointing at the backend URL and prints the local URLs banner.
+7. Streams labeled `[backend]` and `[frontend]` logs in one terminal and cleans up full Windows process trees on `Ctrl+C`.
+
+### Local URLs
+
+- **Frontend UI:** http://127.0.0.1:5173
+- **Backend API:** http://127.0.0.1:8000
+- **OpenAPI Docs:** http://127.0.0.1:8000/docs
+- **Health Check:** http://127.0.0.1:8000/api/v1/health
+
+## 4. Stopping Services
+
+Press **`Ctrl+C`** in the `npm run dev` terminal, or run:
 
 ```powershell
-.\scripts\dev-frontend.ps1
+npm run stop
 ```
 
-## 4. Run Example Python Agents
+## 5. Run Example Python Agents
 
-1. Open `http://127.0.0.1:5173`, create an account, and go to **Settings & Keys**.
+1. Open http://127.0.0.1:5173, create an account, and go to **Settings & Keys**.
 2. Click **Generate API Key** and copy the `at_live_...` key.
 3. Run:
 
@@ -58,23 +65,15 @@ Or run:
 .\scripts\run-examples.ps1 -ApiKey "at_live_YOUR_KEY"
 ```
 
-## 5. Run Tests & Checks
+## 6. Run Tests, Lint & Build
 
 ```powershell
-# Backend tests
-cd backend; .\.venv\Scripts\python.exe -m pytest -v
-
-# SDK tests
-cd sdk; ..\backend\.venv\Scripts\python.exe -m pytest -v
-
-# Python lint
-.\backend\.venv\Scripts\ruff.exe check backend\app backend\tests sdk\agenttrace sdk\tests
-
-# Frontend checks
-cd frontend; npx tsc --noEmit; npm run lint; npm test; npm run build
+npm test
+npm run lint
+npm run build
 ```
 
-## 6. Docker Compose (PostgreSQL Production-Style)
+## 7. Docker Compose (PostgreSQL Production-Style)
 
 ```powershell
 docker compose up --build

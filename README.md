@@ -70,43 +70,79 @@ See [docs/architecture.md](docs/architecture.md) for details.
 
 ---
 
-## Quickstart (Windows 11 PowerShell)
+## Quickstart (Windows 11 — Single Command)
 
-### 1. Environment Variables
+### Required Software
 
-```powershell
-Copy-Item .env.example .env
-```
+- **Node.js 18+** (includes `npm`)
+- **Python 3.10+** (checked "Add Python to PATH" during install)
+- **Git**
+- *Optional:* **Docker Desktop** (only if using PostgreSQL instead of the default local SQLite database)
 
-### 2. Start Backend
-
-```powershell
-.\scripts\dev-backend.ps1
-```
-
-Creates `backend\.venv` if missing, runs `alembic upgrade head`, and starts FastAPI at `http://127.0.0.1:8000` (OpenAPI docs at `/docs`).
-
-### 3. Start Frontend
-
-In a second terminal:
+### 1. First-Time Setup
 
 ```powershell
-.\scripts\dev-frontend.ps1
+cd "c:\Users\chera\Desktop\AGENTTRACE AI"
+npm run setup
 ```
 
-Opens the React console at `http://127.0.0.1:5173`.
+`npm run setup` safely copies `.env.example` → `.env` (never overwriting existing credentials), creates `backend\.venv`, installs backend + editable SDK + frontend dependencies, and applies Alembic migrations.
 
-### 4. Generate an API Key & Run Example Agents
+### 2. Environment Configuration
 
-1. Register an account in the UI at `http://127.0.0.1:5173`.
-2. Navigate to **Settings & Keys** → **Generate API Key** and copy the `at_live_...` key.
-3. Run all 3 example agents (including an intentional failure and a v1/v2 comparison pair):
+Local development works out of the box with zero external services (`DATABASE_URL=sqlite:///./agenttrace.db`).
+If `.env` does not exist yet, `npm run dev` automatically creates it from `.env.example`.
+Edit `.env` only if you want to switch to PostgreSQL or add an optional `GEMINI_API_KEY`.
+
+### 3. Start Everything with One Command
+
+```powershell
+npm run dev
+```
+
+This single command checks prerequisites and ports, ensures the database is ready (starting Docker Compose `db` automatically if `DATABASE_URL` points to PostgreSQL), applies `alembic upgrade head`, launches the FastAPI backend, waits until `/api/v1/health` reports database connectivity, launches the Vite frontend, and streams labeled `[backend]` and `[frontend]` logs in one terminal.
+
+### Local URLs
+
+| Service | URL |
+| --- | --- |
+| **Frontend UI** | http://127.0.0.1:5173 |
+| **Backend API** | http://127.0.0.1:8000 |
+| **OpenAPI Docs (Swagger)** | http://127.0.0.1:8000/docs |
+| **Health Check** | http://127.0.0.1:8000/api/v1/health |
+
+### 4. Stop the Application
+
+Press **`Ctrl+C`** in the terminal running `npm run dev` — it cleanly terminates both backend and frontend process trees.
+If a stray process is still holding port `8000` or `5173`, run:
+
+```powershell
+npm run stop
+```
+
+### 5. Send Example Traces
+
+1. Register an account at http://127.0.0.1:5173.
+2. Go to **Settings & Keys** → **Generate API Key** and copy the `at_live_...` key.
+3. Run the 3 example agents (including an intentional failure and a v1/v2 comparison pair):
 
 ```powershell
 .\scripts\run-examples.ps1 -ApiKey "at_live_YOUR_KEY"
 ```
 
-### Optional: Docker Compose (PostgreSQL 16)
+### Useful Root Scripts
+
+| Command | Action |
+| --- | --- |
+| `npm run dev` | Start backend + frontend + migrations in one terminal |
+| `npm run setup` | Install local Python/SDK/frontend deps and initialize `.env` + DB |
+| `npm run check` | Verify Node, Python, deps, `.env`, DB reachability, and ports |
+| `npm run stop` | Stop any running services on ports `8000` / `5173` |
+| `npm test` | Run backend pytest, SDK pytest, and frontend Vitest |
+| `npm run lint` | Run Ruff, TypeScript check (`tsc --noEmit`), and ESLint |
+| `npm run build` | Build the production frontend bundle |
+
+### Optional: Full Docker Compose Stack (PostgreSQL 16)
 
 ```powershell
 docker compose up --build
