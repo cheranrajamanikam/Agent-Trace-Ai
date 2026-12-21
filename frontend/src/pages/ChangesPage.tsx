@@ -95,7 +95,7 @@ export const ChangesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void api.deleteChange(c.id).then(load)}
-                  className="rounded-full p-1.5 text-ink-muted hover:text-rose-600"
+                  className="rounded-full p-1.5 text-ink-muted hover:text-rose-600 dark:hover:text-rose-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

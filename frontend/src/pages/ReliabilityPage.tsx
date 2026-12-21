@@ -158,10 +158,10 @@ export const ReliabilityPage: React.FC = () => {
                   <span
                     className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[10px] uppercase ${
                       p.risk_level === 'high'
-                        ? 'border-rose-600/25 bg-rose-500/10 text-rose-700'
+                        ? 'at-badge-rose'
                         : p.risk_level === 'medium'
-                          ? 'border-amber-600/25 bg-amber-500/10 text-amber-800'
-                          : 'border-emerald-600/20 bg-emerald-500/10 text-accent'
+                          ? 'at-badge-amber'
+                          : 'at-badge-emerald'
                     }`}
                   >
                     {p.status === 'insufficient_data' ? 'Not enough data yet' : `${p.risk_level} risk`}
@@ -258,7 +258,7 @@ export const ReliabilityPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="inline-flex rounded-full border border-amber-600/25 bg-amber-500/12 px-3 py-1 font-mono-num text-[10px] font-semibold uppercase text-amber-800">
+                <div className="inline-flex rounded-full px-3 py-1 font-mono-num text-[10px] font-semibold uppercase at-badge-amber">
                   Simulated Estimate — Not Measured Behavior
                 </div>
                 {whatIfResult.status === 'insufficient_data' ? (
@@ -272,7 +272,7 @@ export const ReliabilityPage: React.FC = () => {
                       </div>
                       <div className="rounded-xl bg-elevated p-3.5 border border-line">
                         <div className="text-[10px] text-ink-muted">Projected Failure %</div>
-                        <div className="mt-1 text-base font-semibold text-rose-600">{whatIfResult.projected.failure_rate_pct}%</div>
+                        <div className="mt-1 text-base font-semibold text-rose-600 dark:text-rose-300">{whatIfResult.projected.failure_rate_pct}%</div>
                       </div>
                       <div className="rounded-xl bg-elevated p-3.5 border border-line">
                         <div className="text-[10px] text-ink-muted">Est. 30d Cost</div>

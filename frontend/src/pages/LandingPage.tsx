@@ -116,7 +116,7 @@ export const LandingPage: React.FC = () => {
   const activeHighlight = HIGHLIGHTS[highlightIdx];
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div data-theme="light" className="min-h-screen bg-canvas text-ink">
       <LandingNavbar />
 
       {/* HERO */}

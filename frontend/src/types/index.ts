@@ -147,8 +147,13 @@ export interface DashboardMetrics {
   timeout_count: number;
   running_count: number;
   success_rate: number;
+  failure_rate?: number;
+  tool_failure_rate?: number;
   avg_duration_ms: number;
   p95_duration_ms: number;
+  p99_duration_ms?: number;
+  total_tokens?: number;
+  estimated_cost_usd?: number;
   total_spans: number;
   error_distribution: ErrorDistributionItem[];
   daily_trend: DailyTrendPoint[];

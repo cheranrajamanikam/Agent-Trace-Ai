@@ -328,7 +328,7 @@ export const ReplayStudioPage: React.FC = () => {
 
         {mode === 'live_reexecution' && (
           <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-xs">
-            <div className="flex items-start gap-2 text-amber-800">
+            <div className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <strong>Safeguarded Live Re-execution:</strong> Sends an explicit HTTP POST to this
@@ -341,7 +341,7 @@ export const ReplayStudioPage: React.FC = () => {
               {activeProject?.replay_webhook_url ? (
                 <span className="text-accent">{activeProject.replay_webhook_url}</span>
               ) : (
-                <span className="text-rose-600">
+                <span className="text-rose-600 dark:text-rose-300">
                   Not configured — add one in{' '}
                   <Link to="/settings" className="underline">
                     Settings &amp; Keys
@@ -399,8 +399,8 @@ export const ReplayStudioPage: React.FC = () => {
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                     result.executed_live
-                      ? 'border-amber-600/25 bg-amber-500/12 text-amber-800'
-                      : 'border-emerald-600/20 bg-emerald-500/12 text-accent'
+                      ? 'at-badge-amber'
+                      : 'at-badge-emerald'
                   }`}
                 >
                   {result.executed_live ? 'LIVE WEBHOOK EXECUTED' : 'NON-LIVE (NO TOOLS RUN)'}

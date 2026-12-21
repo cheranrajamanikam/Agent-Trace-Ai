@@ -252,7 +252,7 @@ export const TraceExplorerPage: React.FC = () => {
                           <span>{shortId(t.id)}</span>
                           {t.project_name && <span>· {t.project_name}</span>}
                           {t.error_type && (
-                            <span className="text-rose-600">· {t.error_type}</span>
+                            <span className="text-rose-600 dark:text-rose-300">· {t.error_type}</span>
                           )}
                         </div>
                       </td>
@@ -279,7 +279,7 @@ export const TraceExplorerPage: React.FC = () => {
                     <td className="px-3 py-3 text-right font-mono-num text-ink-secondary">
                       {t.span_count}
                       {t.error_span_count > 0 && (
-                      <span className="ml-1 text-rose-600">({t.error_span_count} err)</span>
+                      <span className="ml-1 text-rose-600 dark:text-rose-300">({t.error_span_count} err)</span>
                       )}
                     </td>
                     <td className="px-3 py-3 text-right font-mono-num text-ink">
@@ -300,7 +300,7 @@ export const TraceExplorerPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => void handleDelete(t.id)}
-                          className="rounded-full p-1.5 text-ink-muted hover:bg-hover hover:text-rose-600"
+                          className="rounded-full p-1.5 text-ink-muted hover:bg-hover hover:text-rose-600 dark:hover:text-rose-300"
                           title="Delete trace"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

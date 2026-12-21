@@ -21,16 +21,16 @@ export const JsonBlock: React.FC<{
     <div
       className={
         dark
-          ? 'overflow-hidden rounded-2xl border border-white/10 bg-[#111312] text-emerald-50'
-          : 'overflow-hidden rounded-xl border border-line bg-elevated'
+          ? 'overflow-hidden rounded-2xl border border-white/[0.09] bg-[#080b09]/92 text-emerald-50 shadow-glass backdrop-blur-xl'
+          : 'overflow-hidden rounded-xl border border-line bg-elevated dark:border-white/[0.08] dark:bg-[#090c0a]/88'
       }
     >
       {title && (
         <div
           className={
             dark
-              ? 'flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-4 py-2.5'
-              : 'flex items-center justify-between border-b border-line bg-surface/80 px-3.5 py-2'
+              ? 'flex items-center justify-between border-b border-white/[0.08] bg-white/[0.025] px-4 py-2.5'
+              : 'flex items-center justify-between border-b border-line bg-surface/80 px-3.5 py-2 dark:border-white/[0.07] dark:bg-white/[0.025]'
           }
         >
           <span

@@ -171,14 +171,14 @@ export const TraceDetailPage: React.FC = () => {
             />
 
             {trace.error_message && (
-              <div className="panel border-rose-500/25 bg-rose-500/[0.04] p-5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-rose-700">
+              <div className="panel border-rose-500/30 bg-rose-500/[0.06] p-5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
                   <AlertTriangle className="h-4 w-4" />
                   Trace Error: {trace.error_type || trace.status}
                 </div>
-                <p className="mt-1.5 font-mono-num text-xs text-rose-700">{trace.error_message}</p>
+                <p className="mt-1.5 font-mono-num text-xs text-rose-700 dark:text-rose-200">{trace.error_message}</p>
                 {trace.error_traceback && (
-                  <pre className="mt-3 max-h-48 overflow-auto rounded-xl border border-rose-500/20 bg-surface p-3.5 font-mono-num text-[11px] text-rose-800">
+                  <pre className="mt-3 max-h-48 overflow-auto rounded-xl border border-rose-500/25 bg-surface p-3.5 font-mono-num text-[11px] text-rose-800 dark:bg-[#0b0d0c] dark:text-rose-200">
                     {trace.error_traceback}
                   </pre>
                 )}
@@ -214,11 +214,11 @@ export const TraceDetailPage: React.FC = () => {
                 </div>
 
                 {selectedSpan.error_message && (
-                  <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.05] p-3.5">
-                    <div className="text-[11px] font-semibold uppercase text-rose-700">
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/[0.07] p-3.5">
+                    <div className="text-[11px] font-semibold uppercase text-rose-700 dark:text-rose-300">
                       {selectedSpan.error_type || 'Span Error'}
                     </div>
-                    <p className="mt-1 font-mono-num text-xs text-rose-700">
+                    <p className="mt-1 font-mono-num text-xs text-rose-700 dark:text-rose-200">
                       {selectedSpan.error_message}
                     </p>
                   </div>

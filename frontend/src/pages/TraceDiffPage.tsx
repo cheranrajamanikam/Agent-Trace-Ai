@@ -172,7 +172,7 @@ export const TraceDiffPage: React.FC = () => {
                   diff.duration_delta_ms !== null && diff.duration_delta_ms < 0
                     ? 'text-accent'
                     : diff.duration_delta_ms !== null && diff.duration_delta_ms > 0
-                      ? 'text-rose-600'
+                      ? 'text-rose-600 dark:text-rose-300'
                       : 'text-ink'
                 }`}
               >
@@ -326,7 +326,7 @@ export const TraceDiffPage: React.FC = () => {
                           <span className="uppercase text-ink-muted">{c.change_type}</span>
                         </div>
                 {c.before !== undefined && (
-                          <div className="mt-1 text-rose-600">- {JSON.stringify(c.before)}</div>
+                          <div className="mt-1 text-rose-600 dark:text-rose-300">- {JSON.stringify(c.before)}</div>
                         )}
                         {c.after !== undefined && (
                           <div className="mt-0.5 text-accent">+ {JSON.stringify(c.after)}</div>

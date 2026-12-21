@@ -43,8 +43,8 @@ export const LiveMonitorPage: React.FC = () => {
                 streamStatus === 'connected'
                   ? 'border-emerald-600/25 bg-emerald-500/12 text-accent'
                   : streamStatus === 'connecting'
-                    ? 'border-amber-600/25 bg-amber-500/12 text-amber-800'
-                    : 'border-rose-600/25 bg-rose-500/12 text-rose-700'
+                    ? 'border-amber-600/25 bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                    : 'border-rose-600/25 bg-rose-500/12 text-rose-700 dark:text-rose-300'
               }`}
             >
               <span

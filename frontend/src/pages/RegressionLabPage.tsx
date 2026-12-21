@@ -233,7 +233,7 @@ export const RegressionLabPage: React.FC = () => {
                   {t.latest_run ? (
                     <span
                       className={`inline-flex items-center gap-1 font-medium ${
-                        t.latest_run.passed ? 'text-accent' : 'text-rose-600'
+                        t.latest_run.passed ? 'text-accent' : 'text-rose-600 dark:text-rose-300'
                       }`}
                     >
                       {t.latest_run.passed ? (

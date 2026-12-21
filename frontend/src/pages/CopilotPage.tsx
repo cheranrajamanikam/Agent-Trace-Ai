@@ -79,7 +79,7 @@ export const CopilotPage: React.FC = () => {
                 </ul>
               </div>
               <div className="rounded-xl border border-line bg-elevated p-4">
-                <div className="mb-2 font-mono-num text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+                <div className="mb-2 font-mono-num text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                   Hypotheses (Not Confirmed Root Causes)
                 </div>
                 <ul className="space-y-1.5 text-xs text-ink-secondary">

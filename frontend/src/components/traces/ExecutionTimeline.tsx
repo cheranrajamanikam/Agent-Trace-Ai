@@ -35,19 +35,19 @@ function buildOrderedTree(spans: Span[]): SpanNode[] {
 }
 
 const barColor = (span: Span): string => {
-  if (span.status === 'error') return 'bg-rose-500';
-  if (span.status === 'timeout') return 'bg-amber-500';
+  if (span.status === 'error') return 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.45)]';
+  if (span.status === 'timeout') return 'bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.4)]';
   switch (span.span_type) {
     case 'llm':
-      return 'bg-indigo-500';
+      return 'bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.35)]';
     case 'tool':
-      return 'bg-amber-500';
+      return 'bg-amber-400/90';
     case 'retrieval':
-      return 'bg-teal-500';
+      return 'bg-teal-400/90';
     case 'agent':
-      return 'bg-emerald-500';
+      return 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]';
     default:
-      return 'bg-stone-500';
+      return 'bg-stone-400 dark:bg-stone-400/75';
   }
 };
 
@@ -85,17 +85,17 @@ export const ExecutionTimeline: React.FC<{
 
   return (
     <div className="panel overflow-hidden">
-      <div className="grid grid-cols-12 border-b border-line bg-elevated px-4 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+      <div className="grid grid-cols-12 border-b border-line bg-elevated px-4 py-2.5 font-mono-num text-[10.5px] font-medium uppercase tracking-wider text-ink-muted dark:border-white/[0.08] dark:bg-white/[0.025]">
         <div className="col-span-5">Span</div>
         <div className="col-span-2 pr-3 text-right">Duration</div>
-        <div className="col-span-5 flex items-center justify-between font-mono-num">
+        <div className="col-span-5 flex items-center justify-between">
           <span>0 ms</span>
           <span>{formatDuration(totalMs / 2)}</span>
           <span>{formatDuration(totalMs)}</span>
         </div>
       </div>
 
-      <div className="divide-y divide-line">
+      <div className="divide-y divide-line dark:divide-white/[0.06]">
         {ordered.map(({ span, depth }) => {
           const st = new Date(span.start_time).getTime();
           const dur = span.duration_ms ?? (span.end_time ? new Date(span.end_time).getTime() - st : 0);
@@ -111,8 +111,8 @@ export const ExecutionTimeline: React.FC<{
               onClick={() => onSelectSpan(span)}
               className={classNames(
                 'grid w-full grid-cols-12 items-center px-4 py-3 text-left transition-colors',
-                isSelected ? 'bg-accent-soft' : 'hover:bg-elevated/70',
-                isFailed && !isSelected && 'bg-rose-500/[0.035]',
+                isSelected ? 'bg-accent-soft' : 'hover:bg-elevated/70 dark:hover:bg-white/[0.03]',
+                isFailed && !isSelected && 'bg-rose-500/[0.045]',
               )}
             >
               <div
@@ -126,13 +126,13 @@ export const ExecutionTimeline: React.FC<{
                 <span
                   className={classNames(
                     'truncate text-xs font-medium',
-                    isFailed ? 'text-rose-600' : 'text-ink',
+                    isFailed ? 'text-rose-600 dark:text-rose-300' : 'text-ink',
                   )}
                   title={span.name}
                 >
                   {span.name}
                 </span>
-                {isFailed && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />}
+                {isFailed && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500 dark:text-rose-400" />}
               </div>
 
               <div className="col-span-2 pr-3 text-right font-mono-num text-xs text-ink-secondary">
@@ -140,12 +140,12 @@ export const ExecutionTimeline: React.FC<{
               </div>
 
               <div className="col-span-5">
-                <div className="relative h-5 w-full rounded-full bg-canvas">
+                <div className="relative h-5 w-full rounded-full bg-canvas dark:bg-white/[0.045]">
                   <div
                     className={classNames(
                       'absolute top-1/2 h-2.5 -translate-y-1/2 rounded-full transition-all',
                       barColor(span),
-                      isSelected && 'ring-2 ring-emerald-500/40',
+                      isSelected && 'ring-2 ring-emerald-400/55',
                     )}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   />

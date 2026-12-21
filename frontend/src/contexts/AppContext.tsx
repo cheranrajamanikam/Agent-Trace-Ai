@@ -45,8 +45,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [loadingAuth, setLoadingAuth] = useState<boolean>(true);
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem('agenttrace_theme');
-    return saved === 'dark' ? 'dark' : 'light';
+    const saved = localStorage.getItem('agenttrace_theme_v2');
+    return saved === 'light' ? 'light' : 'dark';
   });
   const [streamStatus, setStreamStatus] = useState<StreamStatus>('disconnected');
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
@@ -56,7 +56,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('agenttrace_theme', theme);
+    localStorage.setItem('agenttrace_theme_v2', theme);
   }, [theme]);
 
   const toggleTheme = useCallback(() => {

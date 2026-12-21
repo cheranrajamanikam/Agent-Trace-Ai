@@ -3,7 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { ExecutionTimeline } from '../components/traces/ExecutionTimeline';
-import { SeverityBadge, StatusBadge } from '../components/ui/Badges';
+import { SeverityBadge, SpanTypeBadge, StatusBadge } from '../components/ui/Badges';
+import { GlassCard } from '../components/ui/GlassCard';
+import { CircularGauge, Sparkline } from '../components/ui/MiniVisuals';
 import { formatDuration, shortId } from '../utils/format';
 import { AuthPage } from '../pages/AuthPage';
 import { LandingPage } from '../pages/LandingPage';
@@ -155,5 +157,23 @@ describe('AgentTrace UI components', () => {
     expect(screen.getByText('Panel')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'FR' }));
     expect(screen.getByText('Tableau de bord')).toBeInTheDocument();
+  });
+
+  it('renders GlassCard, Sparkline, CircularGauge, and SpanTypeBadge', () => {
+    render(
+      <GlassCard tilt data-testid="glass-kpi">
+        <SpanTypeBadge type="llm" />
+        <SpanTypeBadge type="tool" />
+        <Sparkline data={[2, 5, 4, 8]} color="emerald" />
+        <Sparkline data={[1]} color="rose" />
+        <CircularGauge value={92.4} label="92%" />
+      </GlassCard>,
+    );
+    expect(screen.getByTestId('glass-kpi')).toHaveClass('glass-tilt-surface');
+    expect(screen.getByText('llm')).toHaveClass('at-badge-mint');
+    expect(screen.getByText('tool')).toHaveClass('at-badge-amber');
+    expect(screen.getByRole('img', { name: 'Trend sparkline' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Insufficient trend data' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '92.4%' })).toBeInTheDocument();
   });
 });
