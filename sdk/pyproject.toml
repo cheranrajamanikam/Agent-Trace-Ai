@@ -3,19 +3,44 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agenttrace"
-version = "0.1.0"
-description = "Lightweight Python SDK for AgentTrace AI agent observability and debugging."
+name = "failtape"
+version = "0.2.0"
+description = "Record failed AI agent runs and turn them into deterministic offline regression tests."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
+authors = [{ name = "FailTape Contributors" }]
+keywords = ["ai", "agents", "observability", "testing", "replay", "pytest", "llm"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Testing",
+]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+langgraph = ["langgraph>=0.2.0"]
+otel = ["opentelemetry-proto>=1.25.0", "protobuf>=4.25.0"]
+mcp = ["mcp>=1.0.0"]
+pytest = ["pytest>=8.0.0"]
+diff = ["deepdiff>=7.0.0"]
+compress = ["zstandard>=0.22.0"]
+schema = ["jsonschema>=4.22.0"]
+dev = ["pytest>=8.0.0", "ruff>=0.7.0"]
+
+[project.entry-points.pytest11]
+failtape = "failtape.pytest_plugin"
+
+[project.scripts]
+failtape-mcp = "failtape.mcp_server:serve_stdio"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["agenttrace*"]
+include = ["failtape*", "agenttrace*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

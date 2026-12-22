@@ -1,5 +1,43 @@
-from agenttrace.client import AgentTrace, SpanContext, TraceContext
-from agenttrace.redaction import redact_data
+"""Safe backwards-compatibility shim: `agenttrace` re-exports `failtape`."""
 
-__all__ = ["AgentTrace", "SpanContext", "TraceContext", "redact_data"]
-__version__ = "0.1.0"
+from failtape import (
+    REDACTED_VALUE,
+    AgentTrace,
+    Budget,
+    BudgetExceededError,
+    FailTape,
+    RerunResult,
+    SideEffectBlockedError,
+    SpanContext,
+    Tape,
+    TapeMismatchError,
+    TapePlayer,
+    TapeRecorder,
+    TapeStep,
+    TraceContext,
+    find_first_wrong_turn,
+    generate_pytest_code,
+    redact_data,
+    rerun_with_tape,
+)
+
+__all__ = [
+    "REDACTED_VALUE",
+    "AgentTrace",
+    "Budget",
+    "BudgetExceededError",
+    "FailTape",
+    "RerunResult",
+    "SideEffectBlockedError",
+    "SpanContext",
+    "Tape",
+    "TapeMismatchError",
+    "TapePlayer",
+    "TapeRecorder",
+    "TapeStep",
+    "TraceContext",
+    "find_first_wrong_turn",
+    "generate_pytest_code",
+    "redact_data",
+    "rerun_with_tape",
+]
