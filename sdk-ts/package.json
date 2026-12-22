@@ -1,0 +1,25 @@
+{
+  "name": "@failtape/sdk",
+  "version": "0.2.0",
+  "description": "Zero-dependency TypeScript/Node SDK for FailTape — record failed agent runs and replay them offline.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/sdk.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
