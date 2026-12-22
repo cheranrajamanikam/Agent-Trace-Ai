@@ -12,6 +12,7 @@ import { CopilotPage } from './pages/CopilotPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DocsPage } from './pages/DocsPage';
 import { EvaluationLabPage } from './pages/EvaluationLabPage';
+import { FailTapeHubPage } from './pages/FailTapeHubPage';
 import { FailureIntelligencePage } from './pages/FailureIntelligencePage';
 import { FailureToFixPage } from './pages/FailureToFixPage';
 import { LandingPage } from './pages/LandingPage';
@@ -21,6 +22,7 @@ import { RegressionLabPage } from './pages/RegressionLabPage';
 import { ReliabilityPage } from './pages/ReliabilityPage';
 import { ReplayStudioPage } from './pages/ReplayStudioPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TapesPage } from './pages/TapesPage';
 import { TraceDetailPage } from './pages/TraceDetailPage';
 import { TraceDiffPage } from './pages/TraceDiffPage';
 import { TraceExplorerPage } from './pages/TraceExplorerPage';
@@ -71,6 +73,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/live" element={<LiveMonitorPage />} />
         <Route path="/traces" element={<TraceExplorerPage />} />
         <Route path="/traces/:traceId" element={<TraceDetailPage />} />
+        <Route path="/tapes" element={<TapesPage />} />
+        <Route path="/failtape" element={<FailTapeHubPage />} />
         <Route path="/agent-map" element={<AgentMapPage />} />
         <Route path="/intelligence" element={<FailureIntelligencePage />} />
         <Route path="/copilot" element={<CopilotPage />} />

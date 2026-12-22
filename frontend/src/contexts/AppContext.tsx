@@ -112,7 +112,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void hydrateSession();
   }, [hydrateSession]);
 
-  // Connect Server-Sent Events stream for real-time trace updates
+  // Connect Server-Sent Events stream using single-use stream ticket (no JWT in URL!)
   useEffect(() => {
     if (!user || !workspace) {
       setStreamStatus('disconnected');
@@ -128,41 +128,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    let cancelled = false;
+    let es: EventSource | null = null;
     setStreamStatus('connecting');
-    const url = `${API_BASE_URL}/api/v1/live/stream?token=${encodeURIComponent(token)}&workspace_id=${encodeURIComponent(workspace.id)}&since_seq=${lastEventSeq}`;
-    const es = new EventSource(url);
-    eventSourceRef.current = es;
 
-    const handleConnected = () => {
-      setStreamStatus('connected');
-      setLastSyncedAt(new Date().toISOString());
-    };
-    const handleTraceEvent = (e: MessageEvent) => {
+    void (async () => {
       try {
-        const parsed = JSON.parse(e.data) as LiveEvent & { seq?: number };
-        if (typeof parsed.seq === 'number' && parsed.seq > 0) {
-          setLastEventSeq((prev) => Math.max(prev, parsed.seq || 0));
-        }
-        setLastSyncedAt(new Date().toISOString());
-        setLiveEvents((prev) => [parsed, ...prev].slice(0, 100));
-      } catch {
-        // Ignore malformed event payloads
-      }
-    };
+        const ticketRes = await api.issueStreamTicket();
+        if (cancelled) return;
+        const url = `${API_BASE_URL}/api/v1/live/stream?ticket=${encodeURIComponent(ticketRes.ticket)}&since_seq=${lastEventSeq}`;
+        es = new EventSource(url);
+        eventSourceRef.current = es;
 
-    es.onopen = handleConnected;
-    es.addEventListener('connected', handleConnected);
-    es.addEventListener('trace.ingested', handleTraceEvent as EventListener);
-    es.addEventListener('trace.failed', handleTraceEvent as EventListener);
-    es.addEventListener('trace.completed', handleTraceEvent as EventListener);
-    es.addEventListener('alert.triggered', handleTraceEvent as EventListener);
-    es.addEventListener('prediction.generated', handleTraceEvent as EventListener);
-    es.addEventListener('plugin.status_changed', handleTraceEvent as EventListener);
-    es.addEventListener('annotation.created', handleTraceEvent as EventListener);
-    es.onerror = () => setStreamStatus('connecting');
+        const handleConnected = () => {
+          setStreamStatus('connected');
+          setLastSyncedAt(new Date().toISOString());
+        };
+        const handleTraceEvent = (e: MessageEvent) => {
+          try {
+            const parsed = JSON.parse(e.data) as LiveEvent & { seq?: number };
+            if (typeof parsed.seq === 'number' && parsed.seq > 0) {
+              setLastEventSeq((prev) => Math.max(prev, parsed.seq || 0));
+            }
+            setLastSyncedAt(new Date().toISOString());
+            setLiveEvents((prev) => [parsed, ...prev].slice(0, 100));
+          } catch {
+            // Ignore malformed event payloads
+          }
+        };
+
+        es.onopen = handleConnected;
+        es.addEventListener('connected', handleConnected);
+        es.addEventListener('trace.ingested', handleTraceEvent as EventListener);
+        es.addEventListener('trace.failed', handleTraceEvent as EventListener);
+        es.addEventListener('trace.completed', handleTraceEvent as EventListener);
+        es.addEventListener('tape.recorded', handleTraceEvent as EventListener);
+        es.addEventListener('alert.triggered', handleTraceEvent as EventListener);
+        es.addEventListener('prediction.generated', handleTraceEvent as EventListener);
+        es.addEventListener('plugin.status_changed', handleTraceEvent as EventListener);
+        es.addEventListener('annotation.created', handleTraceEvent as EventListener);
+        es.onerror = () => setStreamStatus('disconnected');
+      } catch {
+        if (!cancelled) setStreamStatus('disconnected');
+      }
+    })();
 
     return () => {
-      es.close();
+      cancelled = true;
+      if (es) es.close();
       eventSourceRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

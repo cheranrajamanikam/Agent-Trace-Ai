@@ -21,6 +21,8 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'nav.dashboard': 'Dashboard',
     'nav.live': 'Live Monitor',
     'nav.traces': 'Trace Explorer',
+    'nav.tapes': 'FailTape Studio',
+    'nav.failtapeHub': 'Cost, Families & Shield',
     'nav.agentMap': 'Agent Map',
     'nav.failureIntel': 'Failure Intelligence',
     'nav.copilot': 'Debugging Copilot',

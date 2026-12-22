@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Disc3,
   GitCompare,
   Play,
   ShieldPlus,
@@ -84,6 +85,12 @@ export const TraceDetailPage: React.FC = () => {
     }
   };
 
+  const handleCreateTape = async () => {
+    if (!trace) return;
+    const tape = await api.createTapeFromTrace(trace.id);
+    navigate(`/tapes?tapeId=${tape.id}`);
+  };
+
   if (loading) return <LoadingState label="Loading trace timeline & failure analysis…" />;
   if (error || !trace) return <ErrorState message={error || 'Trace not found.'} onRetry={() => void loadData()} />;
 
@@ -115,6 +122,14 @@ export const TraceDetailPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCreateTape()}
+            className="btn-secondary"
+          >
+            <Disc3 className="h-3.5 w-3.5 text-accent" />
+            Record Tape
+          </button>
           <Link to={`/replay?traceId=${trace.id}`} className="btn-secondary">
             <Play className="h-3.5 w-3.5" />
             Replay Studio

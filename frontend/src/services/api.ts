@@ -343,4 +343,93 @@ export const api = {
   listAlertEvents: () => request<any[]>('/api/v1/platform/alerts/events'),
   resolveAlertEvent: (id: string) =>
     request<any>(`/api/v1/platform/alerts/events/${id}/resolve`, { method: 'PATCH' }),
+
+  // FailTape Single-use SSE stream ticket
+  issueStreamTicket: () =>
+    request<{ ticket: string; workspace_id: string; expires_at: string; ttl_seconds: number }>(
+      '/api/v1/live/ticket',
+      { method: 'POST' },
+    ),
+
+  // FailTape Core: Tapes, Fork, First Wrong Turn, Codegen
+  listTapes: (projectId?: string, statusFilter?: string) => {
+    const q = new URLSearchParams();
+    if (projectId) q.set('project_id', projectId);
+    if (statusFilter) q.set('status', statusFilter);
+    const qs = q.toString();
+    return request<any[]>(`/api/v1/tapes${qs ? `?${qs}` : ''}`);
+  },
+  getTape: (tapeId: string) => request<any>(`/api/v1/tapes/${tapeId}`),
+  createTapeFromTrace: (traceId: string) =>
+    request<any>(`/api/v1/tapes/from-trace/${traceId}`, { method: 'POST' }),
+  forkTape: (tapeId: string, payload: { step_index: number; override_response: any; notes?: string }) =>
+    request<any>(`/api/v1/tapes/${tapeId}/fork`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  generateTapeTest: (
+    tapeId: string,
+    payload: { test_name?: string; target_module?: string; target_callable?: string; expect_no_error?: boolean } = {},
+  ) =>
+    request<{
+      tape_id: string;
+      test_filename: string;
+      fixture_filename: string;
+      pytest_code: string;
+      tape_json: string;
+    }>(`/api/v1/tapes/${tapeId}/generate-test`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  computeFirstWrongTurn: (payload: {
+    good_tape_id?: string;
+    bad_tape_id?: string;
+    good_trace_id?: string;
+    bad_trace_id?: string;
+  }) =>
+    request<any>('/api/v1/tapes/first-wrong-turn', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // FailTape Phase 2 & 3: Cost Lens, Failure Families, Review Queue, Tool Contracts, Secret Shield
+  getCostLens: (projectId?: string) =>
+    request<any>(`/api/v1/failtape/cost-lens${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  listFailureFamilies: (projectId?: string) =>
+    request<any[]>(`/api/v1/failtape/families${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  rebuildFailureFamilies: (projectId?: string) =>
+    request<any>(
+      `/api/v1/failtape/families/rebuild${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
+      { method: 'POST' },
+    ),
+  listReviews: () => request<any[]>('/api/v1/failtape/reviews'),
+  createReview: (payload: { trace_id: string; tape_id?: string; label: string; notes?: string }) =>
+    request<any>('/api/v1/failtape/reviews', { method: 'POST', body: JSON.stringify(payload) }),
+  updateReview: (reviewId: string, payload: { label?: string; status?: string; notes?: string }) =>
+    request<any>(`/api/v1/failtape/reviews/${reviewId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  convertReviewToTest: (reviewId: string) =>
+    request<any>(`/api/v1/failtape/reviews/${reviewId}/to-test`, { method: 'POST' }),
+  listContracts: (projectId?: string) =>
+    request<any[]>(`/api/v1/failtape/contracts${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`),
+  upsertContract: (payload: {
+    project_id: string;
+    tool_name: string;
+    input_schema: Record<string, any>;
+    output_schema?: Record<string, any>;
+  }) => request<any>('/api/v1/failtape/contracts', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteContract: (id: string) => request<void>(`/api/v1/failtape/contracts/${id}`, { method: 'DELETE' }),
+  validateTraceContracts: (traceId: string) =>
+    request<any>(`/api/v1/failtape/contracts/validate/${traceId}`, { method: 'POST' }),
+  scanShieldWorkspace: (limit = 40) => request<any>(`/api/v1/failtape/shield?limit=${limit}`),
+  scanShieldTrace: (traceId: string) => request<any>(`/api/v1/failtape/shield/${traceId}`),
+  getRetention: () => request<{ retention_days: number }>('/api/v1/failtape/retention'),
+  updateRetention: (retention_days: number) =>
+    request<{ retention_days: number }>('/api/v1/failtape/retention', {
+      method: 'PATCH',
+      body: JSON.stringify({ retention_days }),
+    }),
+  runRetention: () => request<any>('/api/v1/failtape/retention/run', { method: 'POST' }),
 };

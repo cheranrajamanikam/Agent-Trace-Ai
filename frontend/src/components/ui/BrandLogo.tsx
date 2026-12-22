@@ -44,8 +44,7 @@ export const BrandLogo: React.FC<{
             textClass,
           )}
         >
-          AgentTrace{' '}
-          <span className={variant === 'light' ? 'text-emerald-300' : 'text-accent'}>AI</span>
+          Fail<span className={variant === 'light' ? 'text-emerald-300' : 'text-accent'}>Tape</span>
         </span>
       )}
     </span>
