@@ -14,7 +14,7 @@ const steps = [
   {
     name: 'Python ruff check',
     cmd: ruff,
-    args: ['check', 'backend/app', 'backend/tests', 'sdk/agenttrace', 'sdk/tests'],
+    args: ['check', 'backend/app', 'backend/tests', 'sdk/failtape', 'sdk/agenttrace', 'sdk/tests', 'demo', 'scripts/merge_guard.py', 'scripts/failtape_benchmark.py'],
     cwd: ROOT,
   },
   {

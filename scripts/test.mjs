@@ -10,7 +10,13 @@ const npmCmd = IS_WIN ? 'npm.cmd' : 'npm';
 
 const steps = [
   { name: 'Backend pytest', cmd: py, args: ['-m', 'pytest', '-v'], cwd: path.join(ROOT, 'backend') },
-  { name: 'Python SDK pytest', cmd: py, args: ['-m', 'pytest', '-v'], cwd: path.join(ROOT, 'sdk') },
+  { name: 'Python SDK & FailTape Demo pytest', cmd: py, args: ['-m', 'pytest', 'sdk/tests', 'demo/test_failtape_demo.py', '-v'], cwd: ROOT, env: { ...process.env, PYTHONPATH: `${path.join(ROOT, 'sdk')}${path.delimiter}${ROOT}` } },
+  {
+    name: 'TypeScript SDK tests',
+    cmd: process.execPath,
+    args: ['--test', path.join(ROOT, 'sdk-ts', 'test', 'sdk.test.mjs')],
+    cwd: ROOT,
+  },
   {
     name: 'Frontend Vitest',
     cmd: IS_WIN ? 'cmd.exe' : npmCmd,
@@ -24,6 +30,7 @@ for (const step of steps) {
   console.log(`\n=== ${step.name} ===`);
   const res = spawnSync(step.cmd, step.args, {
     cwd: step.cwd,
+    env: step.env || process.env,
     stdio: 'inherit',
   });
   if (res.status !== 0) {
