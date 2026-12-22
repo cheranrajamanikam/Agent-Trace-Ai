@@ -13,6 +13,7 @@ from app.api.routes import (
     analysis,
     auth,
     evaluations,
+    failtape,
     governance,
     health,
     intelligence,
@@ -20,6 +21,7 @@ from app.api.routes import (
     platform,
     projects,
     regressions,
+    tapes,
     traces,
 )
 from app.core.config import get_settings
@@ -36,11 +38,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title=settings.app_name,
-    version=settings.app_version,
+    title="FailTape (AgentTrace AI)",
+    version="0.2.0",
     description=(
-        "AI Agent Observability, Debugging, Replay, and Reliability Platform. "
-        "Understand, debug, replay, and improve your AI agents."
+        "Turn failed AI agent runs into deterministic offline regression tests so the bug cannot ship again. "
+        "Backwards-compatible with AgentTrace AI APIs and keys."
     ),
     lifespan=lifespan,
 )
@@ -123,6 +125,8 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(traces.router)
+app.include_router(tapes.router)
+app.include_router(failtape.router)
 app.include_router(analysis.router)
 app.include_router(regressions.router)
 app.include_router(evaluations.router)

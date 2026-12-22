@@ -3,17 +3,44 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import AuthContext, get_sse_auth_context
+from app.api.deps import AuthContext, get_auth_context, get_sse_auth_context
 from app.core.events import event_broker, get_events_since
+from app.core.security import generate_stream_ticket
 from app.database.session import get_db
+from app.models.entities import StreamTicket
 
 router = APIRouter(prefix="/api/v1/live", tags=["live"])
+
+
+@router.post("/ticket")
+def issue_stream_ticket(
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+) -> dict[str, str | int]:
+    """Issue a single-use, 60-second SSE stream ticket (replaces JWT in query strings)."""
+    raw_ticket, ticket_hash = generate_stream_ticket()
+    expires_at = datetime.now(UTC) + timedelta(seconds=60)
+    db.add(
+        StreamTicket(
+            ticket_hash=ticket_hash,
+            user_id=auth.user.id,
+            workspace_id=auth.workspace.id,
+            expires_at=expires_at,
+        )
+    )
+    db.commit()
+    return {
+        "ticket": raw_ticket,
+        "workspace_id": auth.workspace.id,
+        "expires_at": expires_at.isoformat(),
+        "ttl_seconds": 60,
+    }
 
 
 def _format_sse(event: str, data: dict, event_id: int | str | None = None) -> str:

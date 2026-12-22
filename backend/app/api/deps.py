@@ -9,9 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.rbac import resolve_role_permissions
-from app.core.security import API_KEY_PREFIX, decode_access_token, hash_api_key
+from app.core.security import (
+    SUPPORTED_API_KEY_PREFIXES,
+    decode_access_token,
+    hash_api_key,
+)
 from app.database.session import get_db
-from app.models.entities import APIKey, Project, User, Workspace, WorkspaceMember
+from app.models.entities import APIKey, Project, StreamTicket, User, Workspace, WorkspaceMember
 
 
 @dataclass
@@ -107,16 +111,50 @@ def require_permission(permission: str) -> Callable[..., AuthContext]:
 
 
 def get_sse_auth_context(
+    ticket: str | None = Query(default=None),
     token: str | None = Query(default=None),
     workspace_id: str | None = Query(default=None),
     authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ) -> AuthContext:
-    raw_token = _extract_bearer(authorization) or token
+    # Preferred: single-use short-lived stream ticket (never exposes JWT in URLs)
+    if ticket:
+        ticket_hash = hash_api_key(ticket.strip())
+        now = datetime.now(UTC)
+        row = db.execute(
+            select(StreamTicket).where(StreamTicket.ticket_hash == ticket_hash)
+        ).scalar_one_or_none()
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid stream ticket.",
+            )
+        exp = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+        if row.consumed_at is not None or exp < now:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Stream ticket has expired or was already used.",
+            )
+        row.consumed_at = now
+        db.commit()
+        user = db.get(User, row.user_id)
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive user.")
+        workspace, role = _resolve_user_workspace(db, user, row.workspace_id)
+        perms = resolve_role_permissions(db, workspace.id, role)
+        return AuthContext(user=user, workspace=workspace, role=role, permissions=perms)
+
+    # Authorization header Bearer token (for CLI/SDK streaming)
+    raw_token = _extract_bearer(authorization)
+    if not raw_token and token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="JWT query parameter is disabled for security. Request a single-use ticket via POST /api/v1/live/ticket.",
+        )
     if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token required for live stream.",
+            detail="Provide ?ticket=<single_use_ticket> or Authorization Bearer header for live stream.",
         )
     payload = decode_access_token(raw_token)
     if not payload:
@@ -142,7 +180,9 @@ def resolve_ingestion_project(
 ) -> Project:
     """Authenticate trace ingestion via scoped project API key OR authorized JWT."""
     bearer = _extract_bearer(authorization)
-    candidate_key = x_api_key or (bearer if bearer and bearer.startswith(API_KEY_PREFIX) else None)
+    candidate_key = x_api_key or (
+        bearer if bearer and bearer.startswith(SUPPORTED_API_KEY_PREFIXES) else None
+    )
 
     if candidate_key:
         key_hash = hash_api_key(candidate_key.strip())

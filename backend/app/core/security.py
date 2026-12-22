@@ -11,7 +11,9 @@ import jwt
 
 from app.core.config import get_settings
 
-API_KEY_PREFIX = "at_live_"
+API_KEY_PREFIX = "ft_live_"
+LEGACY_API_KEY_PREFIX = "at_live_"
+SUPPORTED_API_KEY_PREFIXES = (API_KEY_PREFIX, LEGACY_API_KEY_PREFIX)
 SCRYPT_N = 2**14
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -107,3 +109,9 @@ def hash_api_key(raw_key: str) -> str:
 
 def verify_api_key_hash(raw_key: str, stored_hash: str) -> bool:
     return hmac.compare_digest(hash_api_key(raw_key), stored_hash)
+
+
+def generate_stream_ticket() -> tuple[str, str]:
+    """Generate a single-use CSPRNG SSE stream ticket and its SHA-256 hash."""
+    raw = f"ft_st_{secrets.token_urlsafe(32)}"
+    return raw, hash_api_key(raw)

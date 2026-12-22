@@ -23,7 +23,7 @@ def _create_project_and_key(client: TestClient, token: str, name: str = "Agent O
     )
     assert key_resp.status_code == 201, key_resp.text
     raw_key = key_resp.json()["raw_key"]
-    assert raw_key.startswith("at_live_")
+    assert raw_key.startswith(("ft_live_", "at_live_"))
     return project_id, raw_key
 
 
@@ -188,7 +188,7 @@ def test_redaction_otlp_and_trace_filtering(client: TestClient) -> None:
     # Verify API key listing never exposes raw_key
     keys_list = client.get(f"/api/v1/projects/{project_id}/api-keys", headers=auth_headers(token)).json()
     assert "raw_key" not in keys_list[0]
-    assert keys_list[0]["key_prefix"].startswith("at_live_")
+    assert keys_list[0]["key_prefix"].startswith(("ft_live_", "at_live_"))
 
     # Test OTLP/JSON ingestion adapter
     ns = int(now.timestamp() * 1_000_000_000)

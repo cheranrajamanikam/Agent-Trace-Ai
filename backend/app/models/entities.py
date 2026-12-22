@@ -66,6 +66,7 @@ class Workspace(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     slug: Mapped[str] = mapped_column(String(140), unique=True, index=True, nullable=False)
+    retention_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     members: Mapped[list[WorkspaceMember]] = relationship(
@@ -623,3 +624,164 @@ class EvaluationRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     evaluation: Mapped[Evaluation] = relationship(back_populates="runs")
+
+
+# ---------------------------------------------------------------------------
+# FailTape Core, Intelligence & Hardening Entities
+# ---------------------------------------------------------------------------
+class TapeRecord(Base):
+    __tablename__ = "tapes"
+    __table_args__ = (Index("ix_tapes_ws_created", "workspace_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    trace_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("traces.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    parent_tape_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    fork_step_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    agent_name: Mapped[str] = mapped_column(String(160), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="success", index=True, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    input_data: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    output_data: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    total_duration_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_cost_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(16), default="1.0", nullable=False)
+    digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class TapeRerunRecord(Base):
+    __tablename__ = "tape_reruns"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    tape_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("tapes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mismatch_step_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_type: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    diff_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    steps_replayed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    steps_live: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    fork_step_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    allow_live_after_fork: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    duration_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class FailureFamily(Base):
+    __tablename__ = "failure_families"
+    __table_args__ = (UniqueConstraint("workspace_id", "fingerprint", name="uq_family_ws_fp"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    project_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    error_type: Mapped[str] = mapped_column(String(160), nullable=False)
+    tool_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    sample_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sample_trace_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ReviewItem(Base):
+    __tablename__ = "review_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    trace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("traces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    tape_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    regression_test_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    label: Mapped[str] = mapped_column(String(48), default="unreviewed", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewer_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class ToolContract(Base):
+    __tablename__ = "tool_contracts"
+    __table_args__ = (UniqueConstraint("project_id", "tool_name", name="uq_contract_proj_tool"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    tool_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    input_schema_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    output_schema_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    violation_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class StreamTicket(Base):
+    """Single-use short-lived ticket for SSE authentication (avoids JWT in URLs)."""
+
+    __tablename__ = "stream_tickets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    ticket_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class BackgroundJob(Base):
+    """Persistent job table supporting SQLite local fallback & PostgreSQL SKIP LOCKED workers."""
+
+    __tablename__ = "background_jobs"
+    __table_args__ = (Index("ix_jobs_status_run_at", "status", "run_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    job_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

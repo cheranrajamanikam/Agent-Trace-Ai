@@ -4,7 +4,17 @@ import math
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -132,6 +142,61 @@ def ingest_otlp_endpoint(
             detail="Invalid OTLP/JSON payload: expected a 'resourceSpans' array.",
         )
     traces = ingest_otlp_payload(db, project, payload)
+    return {"ingested_traces": len(traces), "trace_ids": [t.id for t in traces]}
+
+
+@router.post("/traces/ingest/otlp/protobuf", status_code=status.HTTP_201_CREATED)
+async def ingest_otlp_protobuf_endpoint(
+    request: Request,
+    project_id: str | None = Query(default=None),
+    x_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    x_workspace_id: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    project = resolve_ingestion_project(
+        project_id=project_id,
+        x_api_key=x_api_key,
+        authorization=authorization,
+        x_workspace_id=x_workspace_id,
+        db=db,
+    )
+    try:
+        from google.protobuf.json_format import MessageToDict  # type: ignore[import-not-found]
+        from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (  # type: ignore[import-not-found]
+            ExportTraceServiceRequest,
+        )
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=(
+                "OTLP protobuf ingestion requires `opentelemetry-proto` and `protobuf`. "
+                "Install them or use POST /api/v1/traces/ingest/otlp (OTLP/JSON)."
+            ),
+        ) from exc
+
+    raw = await request.body()
+    if request.headers.get("content-encoding", "").lower() == "zstd":
+        try:
+            import zstandard as zstd  # type: ignore[import-not-found]
+
+            raw = zstd.ZstdDecompressor().decompress(raw, max_output_size=10 * 1024 * 1024)
+        except ImportError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                detail="zstandard is not installed on this server.",
+            ) from exc
+
+    proto_msg = ExportTraceServiceRequest()
+    try:
+        proto_msg.ParseFromString(raw)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid OTLP protobuf payload: {type(exc).__name__}",
+        ) from exc
+    otlp_dict = MessageToDict(proto_msg, preserving_proto_field_name=False)
+    traces = ingest_otlp_payload(db, project, otlp_dict)
     return {"ingested_traces": len(traces), "trace_ids": [t.id for t in traces]}
 
 
