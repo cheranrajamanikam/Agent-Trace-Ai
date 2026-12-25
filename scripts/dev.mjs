@@ -147,15 +147,20 @@ function checkPrerequisitesAndBootstrap() {
   const vp = venvPaths();
   let needsSetup = false;
 
-  if (!fs.existsSync(vp.python) || !fs.existsSync(vp.alembic) || !fs.existsSync(vp.uvicorn)) {
+  if (!fs.existsSync(vp.python)) {
     needsSetup = true;
   } else {
     const modCheck = spawnSync(
       vp.python,
-      ['-c', 'import fastapi, uvicorn, sqlalchemy, alembic, agenttrace'],
+      ['-c', 'import fastapi, uvicorn, sqlalchemy, alembic, agenttrace, failtape'],
       { cwd: BACKEND_DIR, stdio: 'ignore' },
     );
-    if (modCheck.status !== 0) {
+    const alembicCheck = spawnSync(
+      vp.python,
+      ['-m', 'alembic', '--version'],
+      { cwd: BACKEND_DIR, stdio: 'ignore' },
+    );
+    if (modCheck.status !== 0 || alembicCheck.status !== 0) {
       needsSetup = true;
     }
   }
@@ -297,7 +302,7 @@ async function ensureDatabaseReady(envVars) {
 function runMigrations(envVars) {
   const vp = venvPaths();
   logInfo('Applying database migrations (alembic upgrade head)...');
-  const res = spawnSync(vp.alembic, ['upgrade', 'head'], {
+  const res = spawnSync(vp.python, ['-m', 'alembic', 'upgrade', 'head'], {
     cwd: BACKEND_DIR,
     env: envVars,
     encoding: 'utf8',

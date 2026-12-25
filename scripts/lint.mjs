@@ -6,15 +6,15 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const IS_WIN = process.platform === 'win32';
 const binDir = path.join(ROOT, 'backend', '.venv', IS_WIN ? 'Scripts' : 'bin');
-const ruff = path.join(binDir, IS_WIN ? 'ruff.exe' : 'ruff');
+const py = path.join(binDir, IS_WIN ? 'python.exe' : 'python');
 const npmCmd = IS_WIN ? 'npm.cmd' : 'npm';
 const npxCmd = IS_WIN ? 'npx.cmd' : 'npx';
 
 const steps = [
   {
     name: 'Python ruff check',
-    cmd: ruff,
-    args: ['check', 'backend/app', 'backend/tests', 'sdk/failtape', 'sdk/agenttrace', 'sdk/tests', 'demo', 'scripts/merge_guard.py', 'scripts/failtape_benchmark.py'],
+    cmd: py,
+    args: ['-m', 'ruff', 'check', 'backend/app', 'backend/tests', 'sdk/failtape', 'sdk/agenttrace', 'sdk/tests', 'demo', 'scripts/merge_guard.py', 'scripts/failtape_benchmark.py'],
     cwd: ROOT,
   },
   {

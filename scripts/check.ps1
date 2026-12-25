@@ -41,8 +41,11 @@ $VenvPy = "$Root\backend\.venv\Scripts\python.exe"
 Check-Item "Backend venv" (Test-Path $VenvPy) $(if (Test-Path $VenvPy) { $VenvPy } else { "missing" }) "Run 'npm run setup'"
 
 if (Test-Path $VenvPy) {
-    & $VenvPy -c "import fastapi, uvicorn, sqlalchemy, alembic, agenttrace" 2>$null
-    Check-Item "Python deps & SDK" ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { "fastapi, uvicorn, sqlalchemy, alembic, agenttrace" } else { "missing packages" }) "Run 'npm run setup'"
+    & $VenvPy -c "import fastapi, uvicorn, sqlalchemy, alembic, agenttrace, failtape" 2>$null
+    Check-Item "Python deps & SDK" ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { "fastapi, uvicorn, sqlalchemy, alembic, agenttrace, failtape" } else { "missing packages" }) "Run 'npm run setup'"
+
+    & $VenvPy -m alembic --version *> $null
+    Check-Item "Alembic CLI" ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { "python -m alembic working" } else { "broken or missing" }) "Run 'npm run setup'"
 }
 
 # Frontend node_modules

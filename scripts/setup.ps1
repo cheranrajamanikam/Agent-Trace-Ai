@@ -36,34 +36,76 @@ if (-not (Test-Path "$Root\.env")) {
 }
 
 # 3. Create backend virtual environment & install Python deps + editable SDK
-$VenvPy = "$Root\backend\.venv\Scripts\python.exe"
-$VenvPip = "$Root\backend\.venv\Scripts\pip.exe"
-$VenvAlembic = "$Root\backend\.venv\Scripts\alembic.exe"
+function Invoke-Checked {
+    param(
+        [string]$Label,
+        [scriptblock]$Command
+    )
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: $Label failed with exit code $LASTEXITCODE." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+}
+
+$VenvDir = "$Root\backend\.venv"
+$VenvPy = "$VenvDir\Scripts\python.exe"
+$VenvPipExe = "$VenvDir\Scripts\pip.exe"
+
+if (Test-Path $VenvDir) {
+    $venvHealthy = $false
+    if ((Test-Path $VenvPy) -and (Test-Path $VenvPipExe)) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & $VenvPy -m pip --version *> $null
+        $pyPipExit = $LASTEXITCODE
+        & $VenvPipExe --version *> $null
+        $exePipExit = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        if ($pyPipExit -eq 0 -and $exePipExit -eq 0) {
+            $venvHealthy = $true
+        }
+    }
+    if (-not $venvHealthy) {
+        Write-Host "`nDetected broken or relocated virtual environment at backend\.venv. Recreating..." -ForegroundColor Yellow
+        Remove-Item -Recurse -Force $VenvDir
+    }
+}
 
 if (-not (Test-Path $VenvPy)) {
     Write-Host "`nCreating Python virtual environment at backend\.venv ..." -ForegroundColor Cyan
-    python -m venv "$Root\backend\.venv"
+    Invoke-Checked "Create virtual environment" { python -m venv $VenvDir }
 }
 
 Write-Host "`nInstalling backend Python dependencies..." -ForegroundColor Cyan
-& $VenvPip install --upgrade pip
-& $VenvPip install -r "$Root\backend\requirements.txt"
-& $VenvPip install --quiet setuptools wheel
-& $VenvPip install --no-build-isolation --no-deps -e "$Root\sdk"
+Invoke-Checked "Upgrade pip" { & $VenvPy -m pip install --upgrade pip }
+Invoke-Checked "Install backend requirements" { & $VenvPy -m pip install -r "$Root\backend\requirements.txt" }
+Invoke-Checked "Install setuptools and wheel" { & $VenvPy -m pip install --quiet --upgrade "setuptools>=68.0" wheel }
+
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $VenvPy -m pip show agenttrace *> $null
+$hasLegacyAgentTrace = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevEap
+if ($hasLegacyAgentTrace) {
+    Invoke-Checked "Remove legacy agenttrace distribution" { & $VenvPy -m pip uninstall -y agenttrace }
+}
+
+Invoke-Checked "Install editable SDK" { & $VenvPy -m pip install --no-build-isolation --no-deps -e "$Root\sdk" }
 
 # 4. Install frontend npm dependencies
 Write-Host "`nInstalling frontend npm dependencies..." -ForegroundColor Cyan
 Set-Location "$Root\frontend"
 if (Test-Path "package-lock.json") {
-    npm ci
+    Invoke-Checked "npm ci (frontend)" { npm ci }
 } else {
-    npm install
+    Invoke-Checked "npm install (frontend)" { npm install }
 }
 
 # 5. Apply database migrations (SQLite auto-initializes if configured)
 Set-Location "$Root\backend"
 Write-Host "`nRunning database migrations (alembic upgrade head)..." -ForegroundColor Cyan
-& $VenvAlembic upgrade head
+Invoke-Checked "Database migrations (alembic upgrade head)" { & $VenvPy -m alembic upgrade head }
 
 Set-Location $Root
 Write-Host "`nSetup complete! Start AgentTrace AI anytime with:" -ForegroundColor Green
